@@ -1,0 +1,19 @@
+CREATE TABLE users (
+  id UUID PRIMARY KEY DEFAULT uuidv7(),
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  country CHAR(2),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1. Case-insensitive email lookup and uniqueness (replaces or pairs with unique email constraint)
+CREATE UNIQUE INDEX users_email_lower_uidx ON users (LOWER(email));
+
+-- 2. Signups / recent users feed or date-range reporting
+CREATE INDEX users_created_at_idx ON users (created_at DESC);
+
+-- 3. Country filtering paired with recent signups (if filtering by country often)
+CREATE INDEX users_country_created_at_idx ON users (country, created_at DESC);
