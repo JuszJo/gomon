@@ -1,10 +1,10 @@
 version: "2"
 sql:
   - engine: "postgresql"
-    queries: "db/query.sql"
+    queries: "db/queries"
     schema: "db/schema.sql"
     gen:
       go:
-        package: "main"
+        package: "database"
         out: "internal/database"
         sql_package: "pgx/v5"

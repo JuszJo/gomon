@@ -1,26 +1,36 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"log"
 	"net/http"
+	"os"
+
+	"github.com/JuszJo/api-reliability/internal/auth"
+	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func homeHandler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintln(w, "Hello from Go!")
-}
-
-func helloHandler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Hi there, %s!", r.URL.Path[len("/hello/"):])
-}
-
 func main() {
-	// Register route handlers
-	http.HandleFunc("/", homeHandler)
-	http.HandleFunc("/hello/", helloHandler)
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		log.Fatal("DATABASE_URL is required")
+	}
 
-	fmt.Println("Server running at http://localhost:8080")
+	ctx := context.Background()
 
-	// Start the server and log any errors
-	log.Fatal(http.ListenAndServe(":8080", nil))
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
+	queries := database.New(pool)
+	authHandler := auth.NewHandler(queries)
+
+	mux := http.NewServeMux()
+	auth.RegisterRoutes(mux, authHandler)
+
+	log.Println("Server listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", mux))
 }
