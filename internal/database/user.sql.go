@@ -9,12 +9,13 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"uuid"
 )
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (first_name, last_name, email, password_hash, country)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, first_name, last_name, email, password_hash, country, created_at, updated_at
+RETURNING id, first_name, last_name, email, password_hash, role, country, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -40,6 +41,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.LastName,
 		&i.Email,
 		&i.PasswordHash,
+		&i.Role,
 		&i.Country,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -48,7 +50,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, first_name, last_name, email, password_hash, country, created_at, updated_at
+SELECT id, first_name, last_name, email, password_hash, role, country, created_at, updated_at
 FROM users
 WHERE LOWER(email) = LOWER($1)
 `
@@ -62,6 +64,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.LastName,
 		&i.Email,
 		&i.PasswordHash,
+		&i.Role,
 		&i.Country,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -70,12 +73,12 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, first_name, last_name, email, password_hash, country, created_at, updated_at
+SELECT id, first_name, last_name, email, password_hash, role, country, created_at, updated_at
 FROM users
 WHERE id = $1
 `
 
-func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error) {
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByID, id)
 	var i User
 	err := row.Scan(
@@ -84,6 +87,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.LastName,
 		&i.Email,
 		&i.PasswordHash,
+		&i.Role,
 		&i.Country,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -92,7 +96,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 }
 
 const listUsersByCountry = `-- name: ListUsersByCountry :many
-SELECT id, first_name, last_name, email, password_hash, country, created_at, updated_at
+SELECT id, first_name, last_name, email, password_hash, role, country, created_at, updated_at
 FROM users
 WHERE country = $1
 ORDER BY created_at DESC
@@ -120,6 +124,7 @@ func (q *Queries) ListUsersByCountry(ctx context.Context, arg ListUsersByCountry
 			&i.LastName,
 			&i.Email,
 			&i.PasswordHash,
+			&i.Role,
 			&i.Country,
 			&i.CreatedAt,
 			&i.UpdatedAt,

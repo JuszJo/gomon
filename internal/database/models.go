@@ -6,14 +6,16 @@ package database
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
+	"uuid"
 )
 
 type User struct {
-	ID           pgtype.UUID
+	ID           uuid.UUID
 	FirstName    string
 	LastName     string
 	Email        string
 	PasswordHash string
+	Role         string
 	Country      pgtype.Text
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz

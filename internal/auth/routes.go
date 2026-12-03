@@ -1,8 +1,19 @@
 package auth
 
-import "net/http"
+import (
+	"net/http"
 
-func RegisterRoutes(mux *http.ServeMux, h *Handler) {
-	mux.HandleFunc("POST /signup", h.Signup)
-	mux.HandleFunc("POST /login", h.Login)
+	"github.com/JuszJo/api-reliability/internal/middleware"
+)
+
+func RegisterRoutes(mux *http.ServeMux, r_ctx *RouteContext) {
+	mux.HandleFunc("POST /signup", r_ctx.Signup)
+	mux.HandleFunc("POST /login", r_ctx.Login)
+
+	requireAuth := middleware.RequireAuth(r_ctx.jwtSecret)
+	withAuth := func(fn http.HandlerFunc) http.Handler {
+		return requireAuth(fn)
+	}
+
+	mux.Handle("GET /profile", withAuth(r_ctx.GetProfile))
 }
