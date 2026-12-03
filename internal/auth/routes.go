@@ -7,6 +7,11 @@ import (
 )
 
 func RegisterRoutes(mux *http.ServeMux, r_ctx *RouteContext) {
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("ok"))
+	})
+
 	mux.HandleFunc("POST /signup", r_ctx.Signup)
 	mux.HandleFunc("POST /login", r_ctx.Login)
 
