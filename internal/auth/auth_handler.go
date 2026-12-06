@@ -18,14 +18,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-type RouteContext struct {
+type routeContext struct {
 	queries   *database.Queries
 	jwtSecret string
 	tokenTTL  time.Duration
 }
 
-func NewRouteContext(queries *database.Queries, jwtSecret string, tokenTTL time.Duration) *RouteContext {
-	return &RouteContext{
+func NewRouteContext(queries *database.Queries, jwtSecret string, tokenTTL time.Duration) *routeContext {
+	return &routeContext{
 		queries:   queries,
 		jwtSecret: jwtSecret,
 		tokenTTL:  tokenTTL,
@@ -79,7 +79,7 @@ func (r *signupRequestBody) normalize() {
 	}
 }
 
-func (r_ctx *RouteContext) Signup(w http.ResponseWriter, r *http.Request) {
+func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 	var body signupRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
@@ -132,7 +132,7 @@ func (r_ctx *RouteContext) Signup(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (r_ctx *RouteContext) Login(w http.ResponseWriter, r *http.Request) {
+func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 	var body loginRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
@@ -185,7 +185,7 @@ func (r_ctx *RouteContext) Login(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (r_ctx *RouteContext) GetProfile(w http.ResponseWriter, r *http.Request) {
+func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 	if !ok || claims == nil {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -223,7 +223,7 @@ func (r_ctx *RouteContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 		}})
 }
 
-func (r_ctx *RouteContext) GetIP(w http.ResponseWriter, r *http.Request) {
+func (r_ctx *routeContext) GetIP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"message": "success"})
 }
 

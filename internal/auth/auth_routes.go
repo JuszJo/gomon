@@ -6,7 +6,7 @@ import (
 	"github.com/JuszJo/api-reliability/internal/middleware"
 )
 
-func RegisterRoutes(mux *http.ServeMux, r_ctx *RouteContext) {
+func RegisterRoutes(mux *http.ServeMux, r_ctx *routeContext) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))
