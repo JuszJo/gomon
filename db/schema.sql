@@ -26,7 +26,7 @@ CREATE TYPE project_type AS ENUM (
 CREATE TABLE projects (
   id UUID PRIMARY KEY DEFAULT uuidv7(),
   user_id UUID NOT NULL REFERENCES users(id),
-  name TEXT NOT NULL,
+  name TEXT NOT NULL CONSTRAINT projects_name_not_empty CHECK (length(btrim(name)) > 0),
   slug TEXT NOT NULL,
   type project_type NOT NULL DEFAULT 'api',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
