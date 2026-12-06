@@ -11,7 +11,7 @@ import (
 
 	"github.com/JuszJo/api-reliability/internal/database"
 	"github.com/JuszJo/api-reliability/internal/middleware"
-	response "github.com/JuszJo/api-reliability/internal/response"
+	"github.com/JuszJo/api-reliability/internal/response"
 	"github.com/JuszJo/api-reliability/internal/token"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -78,19 +78,19 @@ func (r *signupRequestBody) normalize() {
 func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 	var body signupRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return
 	}
 
 	body.normalize()
 	if body.FirstName == "" || body.LastName == "" || body.Email == "" || len(body.Password) < 8 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "first_name, last_name, email, and password (min 8 chars) are required"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "first_name, last_name, email, and password (min 8 chars) are required"})
 		return
 	}
 
 	hashBytes, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to hash password"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to hash password"})
 		return
 	}
 
@@ -105,16 +105,16 @@ func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "email already exists"})
+			response.WriteJSON(w, http.StatusConflict, map[string]string{"error": "email already exists"})
 			return
 		}
 		fmt.Println(err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
 		return
 	}
 
-	// writeJSON(w, http.StatusCreated, map[string]any{"message": "successful", "data": toUserResponse(user)})
-	writeJSON(w, http.StatusCreated, response.DataResponse{
+	// response.WriteJSON(w, http.StatusCreated, map[string]any{"message": "successful", "data": toUserResponse(user)})
+	response.WriteJSON(w, http.StatusCreated, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"id":         user.ID,
@@ -131,40 +131,40 @@ func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 	var body loginRequestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
 		return
 	}
 
 	email := strings.TrimSpace(strings.ToLower(body.Email))
 	if email == "" || body.Password == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email and password are required"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "email and password are required"})
 		return
 	}
 
 	user, err := r_ctx.queries.GetUserByEmail(r.Context(), email)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+			response.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 			return
 		}
 		fmt.Println(err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
 		return
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(body.Password)); err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		response.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 		return
 	}
 
 	userIDStr := user.ID.String()
 	token, err := token.CreateToken(r_ctx.jwtSecret, userIDStr, user.Role, r_ctx.tokenTTL)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate token"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to generate token"})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, response.DataResponse{
+	response.WriteJSON(w, http.StatusOK, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"token": token,
@@ -198,15 +198,15 @@ func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "User not found"})
+			response.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "User not found"})
 			return
 		}
 		fmt.Println(err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
 		return
 	}
 
-	writeJSON(w, http.StatusOK, response.DataResponse{
+	response.WriteJSON(w, http.StatusOK, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"id":         user.ID,
@@ -217,14 +217,4 @@ func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 			"country":    user.Country,
 			"created_at": user.CreatedAt,
 		}})
-}
-
-func (r_ctx *routeContext) GetIP(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"message": "success"})
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
 }
