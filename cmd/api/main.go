@@ -7,7 +7,7 @@ import (
 
 	"github.com/JuszJo/api-reliability/cmd/config"
 	"github.com/JuszJo/api-reliability/internal/database"
-	"github.com/JuszJo/api-reliability/internal/router"
+	"github.com/JuszJo/api-reliability/internal/routes"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -40,7 +40,7 @@ func run() error {
 
 	mux := http.NewServeMux()
 
-	router.RegisterRoutes(mux, EnvConfigLoader, queries)
+	routes.RegisterRoutes(mux, EnvConfigLoader, queries)
 
 	log.Println("Server listening on :8080")
 

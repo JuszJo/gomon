@@ -11,6 +11,7 @@ import (
 
 	"github.com/JuszJo/api-reliability/internal/database"
 	"github.com/JuszJo/api-reliability/internal/middleware"
+	response "github.com/JuszJo/api-reliability/internal/response"
 	"github.com/JuszJo/api-reliability/internal/token"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -45,11 +46,6 @@ type loginRequestBody struct {
 	Password string `json:"password"`
 }
 
-type DataResponse struct {
-	Message string `json:"message"`
-	Data    any    `json:"data"`
-}
-
 func ptrToPgText(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{Valid: false}
@@ -57,13 +53,13 @@ func ptrToPgText(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-func pgTextToPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	val := t.String
-	return &val
-}
+// func pgTextToPtr(t pgtype.Text) *string {
+// 	if !t.Valid {
+// 		return nil
+// 	}
+// 	val := t.String
+// 	return &val
+// }
 
 func (r *signupRequestBody) normalize() {
 	r.FirstName = strings.TrimSpace(r.FirstName)
@@ -118,7 +114,7 @@ func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// writeJSON(w, http.StatusCreated, map[string]any{"message": "successful", "data": toUserResponse(user)})
-	writeJSON(w, http.StatusCreated, DataResponse{
+	writeJSON(w, http.StatusCreated, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"id":         user.ID,
@@ -168,7 +164,7 @@ func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, DataResponse{
+	writeJSON(w, http.StatusOK, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"token": token,
@@ -210,7 +206,7 @@ func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, DataResponse{
+	writeJSON(w, http.StatusOK, response.DataResponse{
 		Message: "success",
 		Data: map[string]any{
 			"id":         user.ID,
