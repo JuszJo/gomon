@@ -8,7 +8,7 @@ SELECT *
 FROM projects
 WHERE user_id = $1;
 
--- name: GetUserProjectsBySlug :many
+-- name: GetUserProjectBySlug :one
 SELECT *
 FROM projects
 WHERE user_id = $1 AND slug = $2;

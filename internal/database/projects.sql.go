@@ -64,6 +64,32 @@ func (q *Queries) GetUserProjectByID(ctx context.Context, arg GetUserProjectByID
 	return i, err
 }
 
+const getUserProjectBySlug = `-- name: GetUserProjectBySlug :one
+SELECT id, user_id, name, slug, type, created_at, updated_at
+FROM projects
+WHERE user_id = $1 AND slug = $2
+`
+
+type GetUserProjectBySlugParams struct {
+	UserID uuid.UUID
+	Slug   string
+}
+
+func (q *Queries) GetUserProjectBySlug(ctx context.Context, arg GetUserProjectBySlugParams) (Project, error) {
+	row := q.db.QueryRow(ctx, getUserProjectBySlug, arg.UserID, arg.Slug)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserProjectsByID = `-- name: GetUserProjectsByID :many
 SELECT id, user_id, name, slug, type, created_at, updated_at
 FROM projects
@@ -72,45 +98,6 @@ WHERE user_id = $1
 
 func (q *Queries) GetUserProjectsByID(ctx context.Context, userID uuid.UUID) ([]Project, error) {
 	rows, err := q.db.Query(ctx, getUserProjectsByID, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Project
-	for rows.Next() {
-		var i Project
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Name,
-			&i.Slug,
-			&i.Type,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getUserProjectsBySlug = `-- name: GetUserProjectsBySlug :many
-SELECT id, user_id, name, slug, type, created_at, updated_at
-FROM projects
-WHERE user_id = $1 AND slug = $2
-`
-
-type GetUserProjectsBySlugParams struct {
-	UserID uuid.UUID
-	Slug   string
-}
-
-func (q *Queries) GetUserProjectsBySlug(ctx context.Context, arg GetUserProjectsBySlugParams) ([]Project, error) {
-	rows, err := q.db.Query(ctx, getUserProjectsBySlug, arg.UserID, arg.Slug)
 	if err != nil {
 		return nil, err
 	}
