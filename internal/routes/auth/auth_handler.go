@@ -3,7 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -108,7 +108,7 @@ func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 			response.WriteJSON(w, http.StatusConflict, map[string]string{"error": "email already exists"})
 			return
 		}
-		fmt.Println(err)
+		log.Println(err)
 		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
 		return
 	}
@@ -147,7 +147,7 @@ func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 			response.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 			return
 		}
-		fmt.Println(err)
+		log.Println(err)
 		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
 		return
 	}
@@ -184,13 +184,13 @@ func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 	if !ok || claims == nil {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
 
 	userID, err := uuid.Parse(claims.UserID)
 	if err != nil {
-		http.Error(w, "invalid user id", http.StatusBadRequest)
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid user id")
 		return
 	}
 
@@ -201,7 +201,7 @@ func (r_ctx *routeContext) GetProfile(w http.ResponseWriter, r *http.Request) {
 			response.WriteJSON(w, http.StatusUnauthorized, map[string]string{"error": "User not found"})
 			return
 		}
-		fmt.Println(err)
+		log.Println(err)
 		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to fetch user"})
 		return
 	}
