@@ -5,9 +5,63 @@
 package database
 
 import (
+	"database/sql/driver"
+	"fmt"
+
 	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
+
+type ProjectType string
+
+const (
+	ProjectTypeApi ProjectType = "api"
+)
+
+func (e *ProjectType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ProjectType(s)
+	case string:
+		*e = ProjectType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ProjectType: %T", src)
+	}
+	return nil
+}
+
+type NullProjectType struct {
+	ProjectType ProjectType
+	Valid       bool // Valid is true if ProjectType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullProjectType) Scan(value interface{}) error {
+	if value == nil {
+		ns.ProjectType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ProjectType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullProjectType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ProjectType), nil
+}
+
+type Project struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Name      string
+	Slug      string
+	Type      ProjectType
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
 
 type User struct {
 	ID           uuid.UUID
