@@ -12,5 +12,8 @@ func RegisterRoutes(mux *http.ServeMux, r_ctx *routeContext) {
 		return requireAuth(fn)
 	}
 
-	mux.Handle("POST /project", withAuth(r_ctx.HandleCreateProject))
+	mux.Handle("GET /projects", withAuth(r_ctx.HandleGetProjects))
+	mux.Handle("GET /projects/{id}", withAuth(r_ctx.HandleGetProject))
+
+	mux.Handle("POST /projects", withAuth(r_ctx.HandleCreateProject))
 }
