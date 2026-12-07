@@ -24,7 +24,7 @@ func NewRouteContext(queries *database.Queries, jwtSecret string) *routeContext 
 }
 
 type createProjectRequestBody struct {
-	Name string
+	Name string `json:"name"`
 }
 
 func (r_ctx *routeContext) HandleCreateProject(w http.ResponseWriter, r *http.Request) {
