@@ -13,6 +13,7 @@ import (
 	"github.com/JuszJo/api-reliability/internal/middleware"
 	"github.com/JuszJo/api-reliability/internal/response"
 	"github.com/JuszJo/api-reliability/internal/token"
+	"github.com/JuszJo/api-reliability/internal/validation"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -88,6 +89,11 @@ func (r_ctx *routeContext) Signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !validation.IsValidEmail(body.Email) {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid email")
+		return
+	}
+
 	hashBytes, err := bcrypt.GenerateFromPassword([]byte(body.Password), bcrypt.DefaultCost)
 	if err != nil {
 		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to hash password"})
@@ -138,6 +144,11 @@ func (r_ctx *routeContext) Login(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(strings.ToLower(body.Email))
 	if email == "" || body.Password == "" {
 		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "email and password are required"})
+		return
+	}
+
+	if !validation.IsValidEmail(email) {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid email")
 		return
 	}
 
