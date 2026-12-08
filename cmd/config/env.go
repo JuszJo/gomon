@@ -12,19 +12,19 @@ type Env struct {
 }
 
 type EnvLoader struct {
-	Envs []Env
+	envs []Env
 }
 
 func New(envs []Env) *EnvLoader {
-	loader := &EnvLoader{Envs: envs}
+	loader := &EnvLoader{envs: envs}
 
-	loader.InitEnvs()
+	loader.initEnvs()
 
 	return loader
 }
 
 func (el *EnvLoader) MustGetEnv(name envName) string {
-	for _, v := range el.Envs {
+	for _, v := range el.envs {
 		if name == v.Name {
 			return v.Value
 		}
@@ -35,14 +35,14 @@ func (el *EnvLoader) MustGetEnv(name envName) string {
 	return ""
 }
 
-func (el *EnvLoader) InitEnvs() {
-	for i := range el.Envs {
-		env := os.Getenv(string(el.Envs[i].Name))
+func (el *EnvLoader) initEnvs() {
+	for i := range el.envs {
+		env := os.Getenv(string(el.envs[i].Name))
 
-		if env == "" && !el.Envs[i].Optional {
-			log.Panicf("%s is a required environmental variable\n", el.Envs[i].Name)
+		if env == "" && !el.envs[i].Optional {
+			log.Panicf("%s is a required environmental variable\n", el.envs[i].Name)
 		} else {
-			el.Envs[i].Value = env
+			el.envs[i].Value = env
 		}
 	}
 }
