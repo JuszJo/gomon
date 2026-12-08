@@ -24,12 +24,9 @@ func main() {
 func run() error {
 	_ = godotenv.Load()
 
-	EnvConfigLoader := config.New([]config.Env{
-		{Name: config.EnvDatabaseURL},
-		{Name: config.EnvJWTSecret},
-	})
+	EnvConfig := config.New()
 
-	dsn := EnvConfigLoader.MustGetEnv(config.EnvDatabaseURL)
+	dsn := EnvConfig.DatabaseURL
 
 	ctx := context.Background()
 
@@ -57,7 +54,7 @@ func run() error {
 		Handler: handler,
 	}
 
-	routes.RegisterRoutes(mux, EnvConfigLoader, queries)
+	routes.RegisterRoutes(mux, EnvConfig, queries)
 
 	log.Println("Server listening on :8080")
 

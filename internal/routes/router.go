@@ -10,8 +10,8 @@ import (
 	"github.com/JuszJo/api-reliability/internal/routes/project"
 )
 
-func RegisterRoutes(mux *http.ServeMux, envLoader *config.EnvLoader, queries *database.Queries) {
-	jwtSecret := envLoader.MustGetEnv(config.EnvJWTSecret)
+func RegisterRoutes(mux *http.ServeMux, envConfig config.EnvConfig, queries *database.Queries) {
+	jwtSecret := envConfig.JWTSecret
 
 	AuthRoute := auth.NewRouteContext(queries, jwtSecret, 24*time.Hour)
 	ProjectRoute := project.NewRouteContext(queries, jwtSecret)
