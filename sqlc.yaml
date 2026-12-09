@@ -2,7 +2,7 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "db/queries"
-    schema: "db/schema.sql"
+    schema: "db/migrations"
     gen:
       go:
         package: "database"
@@ -20,3 +20,9 @@ sql:
             import: "uuid"
             type: "UUID"
             pointer: true
+        - column: "monitors.headers"
+          go_type:
+            type: "map[string]string"
+        - column: "monitors.query_params"
+          go_type:
+            type: "map[string]string"

@@ -16,15 +16,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_uidx ON users (LOWER(email))
 CREATE INDEX IF NOT EXISTS users_created_at_idx ON users (created_at DESC);
 CREATE INDEX IF NOT EXISTS users_country_created_at_idx ON users (country, created_at DESC);
 
--- +goose StatementBegin
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'project_type') THEN
-    CREATE TYPE project_type AS ENUM ('api');
-  END IF;
-END
-$$;
--- +goose StatementEnd
+CREATE TYPE project_type AS ENUM ('api');
 
 CREATE TABLE IF NOT EXISTS projects (
   id UUID PRIMARY KEY DEFAULT uuidv7(),

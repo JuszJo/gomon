@@ -53,6 +53,36 @@ func (ns NullProjectType) Value() (driver.Value, error) {
 	return string(ns.ProjectType), nil
 }
 
+type CheckResult struct {
+	ID             int64
+	MonitorID      uuid.UUID
+	CheckedAt      pgtype.Timestamptz
+	StatusCode     pgtype.Int4
+	ResponseTimeMs pgtype.Int4
+	Success        bool
+	ErrorMessage   pgtype.Text
+}
+
+type Monitor struct {
+	ID              uuid.UUID
+	ProjectID       uuid.UUID
+	Name            string
+	Url             string
+	Method          string
+	IntervalSeconds int32
+	TimeoutMs       int32
+	ExpectedStatus  int32
+	IsActive        bool
+	NextRunAt       pgtype.Timestamptz
+	Headers         map[string]string
+	QueryParams     map[string]string
+	Body            []byte
+	BodyContentType pgtype.Text
+	DeletedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type Project struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
