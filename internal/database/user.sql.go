@@ -19,11 +19,11 @@ RETURNING id, first_name, last_name, email, password_hash, role, country, create
 `
 
 type CreateUserParams struct {
-	FirstName    string
-	LastName     string
-	Email        string
-	PasswordHash string
-	Country      pgtype.Text
+	FirstName    string      `json:"first_name"`
+	LastName     string      `json:"last_name"`
+	Email        string      `json:"email"`
+	PasswordHash string      `json:"password_hash"`
+	Country      pgtype.Text `json:"country"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -104,9 +104,9 @@ LIMIT $2 OFFSET $3
 `
 
 type ListUsersByCountryParams struct {
-	Country pgtype.Text
-	Limit   int32
-	Offset  int32
+	Country pgtype.Text `json:"country"`
+	Limit   int32       `json:"limit"`
+	Offset  int32       `json:"offset"`
 }
 
 func (q *Queries) ListUsersByCountry(ctx context.Context, arg ListUsersByCountryParams) ([]User, error) {

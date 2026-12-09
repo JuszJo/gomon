@@ -31,8 +31,8 @@ func (e *ProjectType) Scan(src interface{}) error {
 }
 
 type NullProjectType struct {
-	ProjectType ProjectType
-	Valid       bool // Valid is true if ProjectType is not NULL
+	ProjectType ProjectType `json:"project_type"`
+	Valid       bool        `json:"valid"` // Valid is true if ProjectType is not NULL
 }
 
 // Scan implements the Scanner interface.
@@ -54,53 +54,55 @@ func (ns NullProjectType) Value() (driver.Value, error) {
 }
 
 type CheckResult struct {
-	ID             int64
-	MonitorID      uuid.UUID
-	CheckedAt      pgtype.Timestamptz
-	StatusCode     pgtype.Int4
-	ResponseTimeMs pgtype.Int4
-	Success        bool
-	ErrorMessage   pgtype.Text
+	ID             int64              `json:"id"`
+	MonitorID      uuid.UUID          `json:"monitor_id"`
+	CheckedAt      pgtype.Timestamptz `json:"checked_at"`
+	StatusCode     pgtype.Int4        `json:"status_code"`
+	ResponseTimeMs pgtype.Int4        `json:"response_time_ms"`
+	Success        bool               `json:"success"`
+	ErrorMessage   pgtype.Text        `json:"error_message"`
 }
 
 type Monitor struct {
-	ID              uuid.UUID
-	ProjectID       uuid.UUID
-	Name            string
-	Url             string
-	Method          string
-	IntervalSeconds int32
-	TimeoutMs       int32
-	ExpectedStatus  int32
-	IsActive        bool
-	NextRunAt       pgtype.Timestamptz
-	Headers         map[string]string
-	QueryParams     map[string]string
-	Body            []byte
-	BodyContentType pgtype.Text
-	DeletedAt       pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID              uuid.UUID          `json:"id"`
+	ProjectID       uuid.UUID          `json:"project_id"`
+	Name            string             `json:"name"`
+	Url             string             `json:"url"`
+	Method          string             `json:"method"`
+	IntervalSeconds int32              `json:"interval_seconds"`
+	TimeoutMs       int32              `json:"timeout_ms"`
+	ExpectedStatus  int32              `json:"expected_status"`
+	IsActive        bool               `json:"is_active"`
+	NextRunAt       pgtype.Timestamptz `json:"next_run_at"`
+	Headers         map[string]string  `json:"headers"`
+	QueryParams     map[string]string  `json:"query_params"`
+	Body            []byte             `json:"body"`
+	BodyContentType pgtype.Text        `json:"body_content_type"`
+	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }
 
 type Project struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Name      string
-	Slug      string
-	Type      ProjectType
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID             uuid.UUID          `json:"id"`
+	UserID         uuid.UUID          `json:"user_id"`
+	Name           string             `json:"name"`
+	Slug           string             `json:"slug"`
+	Type           ProjectType        `json:"type"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
+	BaseUrl        pgtype.Text        `json:"base_url"`
+	DefaultHeaders map[string]string  `json:"default_headers"`
 }
 
 type User struct {
-	ID           uuid.UUID
-	FirstName    string
-	LastName     string
-	Email        string
-	PasswordHash string
-	Role         string
-	Country      pgtype.Text
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID           uuid.UUID          `json:"id"`
+	FirstName    string             `json:"first_name"`
+	LastName     string             `json:"last_name"`
+	Email        string             `json:"email"`
+	PasswordHash string             `json:"password_hash"`
+	Role         string             `json:"role"`
+	Country      pgtype.Text        `json:"country"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 }

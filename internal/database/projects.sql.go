@@ -14,13 +14,13 @@ import (
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (user_id, name, slug)
 VALUES ($1, $2, $3)
-RETURNING id, user_id, name, slug, type, created_at, updated_at
+RETURNING id, user_id, name, slug, type, created_at, updated_at, base_url, default_headers
 `
 
 type CreateProjectParams struct {
-	UserID uuid.UUID
-	Name   string
-	Slug   string
+	UserID uuid.UUID `json:"user_id"`
+	Name   string    `json:"name"`
+	Slug   string    `json:"slug"`
 }
 
 func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
@@ -34,19 +34,21 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.Type,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.DefaultHeaders,
 	)
 	return i, err
 }
 
 const getUserProjectByID = `-- name: GetUserProjectByID :one
-SELECT id, user_id, name, slug, type, created_at, updated_at
+SELECT id, user_id, name, slug, type, created_at, updated_at, base_url, default_headers
 FROM projects
 WHERE id = $1 AND user_id = $2
 `
 
 type GetUserProjectByIDParams struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
 }
 
 func (q *Queries) GetUserProjectByID(ctx context.Context, arg GetUserProjectByIDParams) (Project, error) {
@@ -60,19 +62,21 @@ func (q *Queries) GetUserProjectByID(ctx context.Context, arg GetUserProjectByID
 		&i.Type,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.DefaultHeaders,
 	)
 	return i, err
 }
 
 const getUserProjectBySlug = `-- name: GetUserProjectBySlug :one
-SELECT id, user_id, name, slug, type, created_at, updated_at
+SELECT id, user_id, name, slug, type, created_at, updated_at, base_url, default_headers
 FROM projects
 WHERE user_id = $1 AND slug = $2
 `
 
 type GetUserProjectBySlugParams struct {
-	UserID uuid.UUID
-	Slug   string
+	UserID uuid.UUID `json:"user_id"`
+	Slug   string    `json:"slug"`
 }
 
 func (q *Queries) GetUserProjectBySlug(ctx context.Context, arg GetUserProjectBySlugParams) (Project, error) {
@@ -86,12 +90,14 @@ func (q *Queries) GetUserProjectBySlug(ctx context.Context, arg GetUserProjectBy
 		&i.Type,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.DefaultHeaders,
 	)
 	return i, err
 }
 
 const getUserProjectsByID = `-- name: GetUserProjectsByID :many
-SELECT id, user_id, name, slug, type, created_at, updated_at
+SELECT id, user_id, name, slug, type, created_at, updated_at, base_url, default_headers
 FROM projects
 WHERE user_id = $1
 `
@@ -113,6 +119,8 @@ func (q *Queries) GetUserProjectsByID(ctx context.Context, userID uuid.UUID) ([]
 			&i.Type,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaseUrl,
+			&i.DefaultHeaders,
 		); err != nil {
 			return nil, err
 		}
