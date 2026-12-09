@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/JuszJo/api-reliability/internal/httpx"
 	"github.com/JuszJo/api-reliability/internal/middleware"
 	"github.com/JuszJo/api-reliability/internal/response"
 	"github.com/JuszJo/api-reliability/internal/slug"
@@ -186,4 +187,63 @@ func (r_ctx *routeContext) HandleGetProjects(w http.ResponseWriter, r *http.Requ
 		Message: "success",
 		Data:    mappedProjects,
 	})
+}
+
+type setConfigRequestBody struct {
+	BaseUrl        string            `json:"base_url"`
+	DefaultHeaders map[string]string `json:"default_headers"`
+	ID             string            `json:"id"`
+}
+
+func (r_ctx *routeContext) HandleSetConfig(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+
+		return
+	}
+
+	var body setConfigRequestBody
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "bad request")
+
+		return
+	}
+
+	if body.ID == "" {
+		response.WriteJSONError(w, http.StatusBadRequest, "id should not be empty")
+
+		return
+	}
+
+	if body.BaseUrl == "" {
+		response.WriteJSONError(w, http.StatusBadRequest, "base url should not be empty")
+
+		return
+	}
+
+	if body.DefaultHeaders == nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "default headers should not be empty")
+
+		return
+	}
+
+	UserId, _ := uuid.Parse(claims.UserID)
+	ProjectId, _ := uuid.Parse(body.ID)
+
+	project, err := r_ctx.queries.UpdateProjectBaseConfig(r.Context(), database.UpdateProjectBaseConfigParams{
+		BaseUrl:        pgtype.Text{String: body.BaseUrl, Valid: true},
+		DefaultHeaders: body.DefaultHeaders,
+		ID:             ProjectId,
+		UserID:         UserId,
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, project)
 }

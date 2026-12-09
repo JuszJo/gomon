@@ -17,3 +17,9 @@ WHERE user_id = $1 AND slug = $2;
 INSERT INTO projects (user_id, name, slug)
 VALUES ($1, $2, $3)
 RETURNING *;
+
+-- name: UpdateProjectBaseConfig :one
+UPDATE projects
+SET base_url = sqlc.narg('base_url'), default_headers = sqlc.arg('default_headers')
+WHERE id = sqlc.arg('id') AND user_id = sqlc.arg('user_id')
+RETURNING *;

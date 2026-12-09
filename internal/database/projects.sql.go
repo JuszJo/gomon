@@ -8,6 +8,7 @@ package database
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
 )
 
@@ -130,4 +131,40 @@ func (q *Queries) GetUserProjectsByID(ctx context.Context, userID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateProjectBaseConfig = `-- name: UpdateProjectBaseConfig :one
+UPDATE projects
+SET base_url = $1, default_headers = $2
+WHERE id = $3 AND user_id = $4
+RETURNING id, user_id, name, slug, type, created_at, updated_at, base_url, default_headers
+`
+
+type UpdateProjectBaseConfigParams struct {
+	BaseUrl        pgtype.Text       `json:"base_url"`
+	DefaultHeaders map[string]string `json:"default_headers"`
+	ID             uuid.UUID         `json:"id"`
+	UserID         uuid.UUID         `json:"user_id"`
+}
+
+func (q *Queries) UpdateProjectBaseConfig(ctx context.Context, arg UpdateProjectBaseConfigParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProjectBaseConfig,
+		arg.BaseUrl,
+		arg.DefaultHeaders,
+		arg.ID,
+		arg.UserID,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Slug,
+		&i.Type,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.BaseUrl,
+		&i.DefaultHeaders,
+	)
+	return i, err
 }
