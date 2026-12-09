@@ -38,6 +38,4 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 -- +goose Down
-DROP TABLE IF EXISTS projects;
-DROP TYPE IF EXISTS project_type;
-DROP TABLE IF EXISTS users;
+SELECT 'irreversible migration, fix forward with a new migration';
