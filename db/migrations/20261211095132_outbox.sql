@@ -17,10 +17,30 @@ CREATE TABLE outbox_jobs (
 );
 
 -- Speeds up worker polling for ready pending jobs without scanning completed rows
-CREATE INDEX idx_outbox_jobs_pending_poll
-    ON outbox_jobs (queue_name, available_at, created_at)
-    WHERE status = 'pending';
+CREATE INDEX idx_outbox_jobs_pending_poll ON outbox_jobs (queue_name, available_at, created_at) WHERE status = 'pending';
+
+
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION notify_outbox_job()
+RETURNS TRIGGER AS $$
+BEGIN
+    PERFORM pg_notify(
+        'outbox_jobs',
+        NEW.id::TEXT
+    );
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+-- +goose StatementEnd
+
+CREATE TRIGGER outbox_jobs_notify_trigger
+AFTER INSERT ON outbox_jobs
+FOR EACH ROW
+EXECUTE FUNCTION notify_outbox_job();
 
 -- +goose Down
 DROP INDEX IF EXISTS idx_outbox_jobs_pending_poll;
 DROP TABLE IF EXISTS outbox_jobs;
+DROP FUNCTION IF EXISTS notify_outbox_job;
+DROP TRIGGER IF EXISTS outbox_jobs_notify_trigger;
