@@ -1,0 +1,201 @@
+package monitor
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"uuid"
+
+	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/JuszJo/api-reliability/internal/httpx"
+	"github.com/JuszJo/api-reliability/internal/middleware"
+	"github.com/JuszJo/api-reliability/internal/response"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type routeContext struct {
+	queries   *database.Queries
+	jwtSecret string
+	pool      *pgxpool.Pool
+}
+
+func NewRouteContext(queries *database.Queries, jwtSecret string, pool *pgxpool.Pool) *routeContext {
+	return &routeContext{queries: queries, jwtSecret: jwtSecret, pool: pool}
+}
+
+type createMonitorRequestBody struct {
+	ProjectID       string            `json:"project_id"`
+	Name            string            `json:"name"`
+	Url             string            `json:"url"`
+	Method          string            `json:"method"`
+	IntervalSeconds int32             `json:"interval_seconds"`
+	TimeoutMs       int32             `json:"timeout_ms"`
+	ExpectedStatus  int32             `json:"expected_status"`
+	Headers         map[string]string `json:"headers"`
+	QueryParams     map[string]string `json:"query_params"`
+	Body            json.RawMessage   `json:"body"`
+	BodyContentType string            `json:"body_content_type"`
+}
+
+var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
+
+func (b createMonitorRequestBody) validate() error {
+	if b.ProjectID == "" {
+		return &httpx.HTTPError{Status: 400, Message: "specify a project id"}
+	}
+
+	if b.Name == "" {
+		return &httpx.HTTPError{Status: 400, Message: "specify a monitor name"}
+	}
+
+	if b.Url == "" {
+		return &httpx.HTTPError{Status: 400, Message: "specify a url"}
+	}
+
+	if _, err := url.Parse(b.Url); err != nil {
+		return &httpx.HTTPError{Status: 400, Message: "invalid url"}
+	}
+
+	if b.Method == "" {
+		return &httpx.HTTPError{Status: 400, Message: "specify a request method"}
+	}
+
+	validMethod := false
+
+	for _, v := range methods {
+		if b.Method == v {
+			validMethod = true
+		}
+	}
+
+	if !validMethod {
+		return &httpx.HTTPError{Status: 400, Message: "invalid method"}
+	}
+
+	if b.IntervalSeconds == 0 {
+		return &httpx.HTTPError{Status: 400, Message: "interval seconds must be more than 0"}
+	}
+
+	if b.IntervalSeconds < 30 {
+		return &httpx.HTTPError{Status: 400, Message: "interval seconds must be at least 30 seconds"}
+	}
+
+	if b.TimeoutMs == 0 {
+		return &httpx.HTTPError{Status: 400, Message: "timeout must be more than 0"}
+	}
+
+	if http.StatusText(int(b.ExpectedStatus)) == "" {
+		return &httpx.HTTPError{Status: 400, Message: "invalid expected status"}
+	}
+
+	// if b.Headers == nil {
+	// 	return &httpx.HTTPError{Status: 400, Message: "specify a header object"}
+	// }
+
+	// if b.QueryParams == nil {
+	// 	return &httpx.HTTPError{Status: 400, Message: "specify a query params object"}
+	// }
+
+	// if b.Method == "" {
+	// 	return &httpx.HTTPError{Status: 400, Message: "specify a request method"}
+	// }
+
+	return nil
+}
+
+func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+
+		return
+	}
+
+	var body createMonitorRequestBody
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
+
+		return
+	}
+
+	if err := body.validate(); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(body.ProjectID)
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	tx, err := r_ctx.pool.BeginTx(r.Context(), pgx.TxOptions{})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	qtx := r_ctx.queries.WithTx(tx)
+
+	project, err := qtx.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+
+	// pg
+
+	monitor, err := qtx.CreateMonitor(r.Context(), database.CreateMonitorParams{
+		ProjectID:       project.ID,
+		Name:            body.Name,
+		Url:             body.Url,
+		Method:          body.Method,
+		IntervalSeconds: body.IntervalSeconds,
+		TimeoutMs:       body.TimeoutMs,
+		ExpectedStatus:  body.ExpectedStatus,
+		Headers:         body.Headers,
+		QueryParams:     body.QueryParams,
+		Body:            body.Body,
+		BodyContentType: pgtype.Text{String: body.BodyContentType, Valid: true},
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+
+	payload, _ := json.Marshal(monitor)
+
+	_, err = qtx.EnqueueOutboxJob(r.Context(), database.EnqueueOutboxJobParams{
+		QueueName: "monitor",
+		JobName:   "monitor_job",
+		Payload:   payload,
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, monitor)
+}

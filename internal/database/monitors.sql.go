@@ -7,6 +7,7 @@ package database
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"uuid"
@@ -29,7 +30,7 @@ type CreateMonitorParams struct {
 	ExpectedStatus  int32             `json:"expected_status"`
 	Headers         map[string]string `json:"headers"`
 	QueryParams     map[string]string `json:"query_params"`
-	Body            []byte            `json:"body"`
+	Body            json.RawMessage   `json:"body"`
 	BodyContentType pgtype.Text       `json:"body_content_type"`
 }
 
@@ -129,7 +130,7 @@ type ListDueMonitorsRow struct {
 	NextRunAt       pgtype.Timestamptz `json:"next_run_at"`
 	Headers         map[string]string  `json:"headers"`
 	QueryParams     map[string]string  `json:"query_params"`
-	Body            []byte             `json:"body"`
+	Body            json.RawMessage    `json:"body"`
 	BodyContentType pgtype.Text        `json:"body_content_type"`
 	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
@@ -317,7 +318,7 @@ type UpdateMonitorParams struct {
 	ExpectedStatus  int32             `json:"expected_status"`
 	Headers         map[string]string `json:"headers"`
 	QueryParams     map[string]string `json:"query_params"`
-	Body            []byte            `json:"body"`
+	Body            json.RawMessage   `json:"body"`
 	BodyContentType pgtype.Text       `json:"body_content_type"`
 }
 

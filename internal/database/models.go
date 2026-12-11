@@ -6,6 +6,7 @@ package database
 
 import (
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -76,11 +77,25 @@ type Monitor struct {
 	NextRunAt       pgtype.Timestamptz `json:"next_run_at"`
 	Headers         map[string]string  `json:"headers"`
 	QueryParams     map[string]string  `json:"query_params"`
-	Body            []byte             `json:"body"`
+	Body            json.RawMessage    `json:"body"`
 	BodyContentType pgtype.Text        `json:"body_content_type"`
 	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type OutboxJob struct {
+	ID          uuid.UUID          `json:"id"`
+	QueueName   string             `json:"queue_name"`
+	JobName     string             `json:"job_name"`
+	Payload     json.RawMessage    `json:"payload"`
+	Status      string             `json:"status"`
+	Attempts    int32              `json:"attempts"`
+	LastError   pgtype.Text        `json:"last_error"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+	LockedAt    pgtype.Timestamptz `json:"locked_at"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type Project struct {

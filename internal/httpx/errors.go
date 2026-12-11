@@ -43,7 +43,7 @@ func HandleError(w http.ResponseWriter, err error) {
 	// 1. Expected failures that carry their own status
 	var httpErr *HTTPError
 	if errors.As(err, &httpErr) {
-		response.WriteJSON(w, httpErr.Status, map[string]string{"message": httpErr.Message})
+		response.WriteJSON(w, httpErr.Status, map[string]string{"error": httpErr.Message})
 		return
 	}
 
@@ -52,18 +52,18 @@ func HandleError(w http.ResponseWriter, err error) {
 
 	switch {
 	case errors.Is(err, dberr.ErrNotFound):
-		response.WriteJSON(w, http.StatusNotFound, map[string]string{"message": "resource not found"})
+		response.WriteJSON(w, http.StatusNotFound, map[string]string{"error": "resource not found"})
 	case errors.Is(err, dberr.ErrUniqueViolation):
-		response.WriteJSON(w, http.StatusConflict, map[string]string{"message": duplicateMessage(err)})
+		response.WriteJSON(w, http.StatusConflict, map[string]string{"error": duplicateMessage(err)})
 	case errors.Is(err, dberr.ErrForeignKey):
-		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"message": "referenced item does not exist"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "referenced item does not exist"})
 	case errors.Is(err, dberr.ErrCheckViolation),
 		errors.Is(err, dberr.ErrNotNull),
 		errors.Is(err, dberr.ErrInvalidInput):
 		log.Println("invalid/constraint:", err)
-		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"message": "invalid input"})
+		response.WriteJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid input"})
 	default:
 		log.Println("unhandled error:", err)
-		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": "something went wrong, please try again later"})
+		response.WriteJSON(w, http.StatusInternalServerError, map[string]string{"error": "something went wrong, please try again later"})
 	}
 }

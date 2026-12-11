@@ -54,7 +54,7 @@ func run() error {
 		Handler: handler,
 	}
 
-	routes.RegisterRoutes(mux, EnvConfig, queries)
+	routes.RegisterRoutes(mux, EnvConfig, queries, pool)
 
 	log.Println("Server listening on :8080")
 

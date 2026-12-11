@@ -20,6 +20,10 @@ sql:
             import: "uuid"
             type: "UUID"
             pointer: true
+        - db_type: "jsonb"
+          go_type:
+            import: "encoding/json"
+            type: "RawMessage"
         - column: "monitors.headers"
           go_type:
             type: "map[string]string"
@@ -29,3 +33,7 @@ sql:
         - column: "projects.default_headers"
           go_type:
             type: "map[string]string"
+        - column: "monitors.body"
+          go_type:
+            import: "encoding/json"
+            type: "RawMessage"
