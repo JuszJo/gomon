@@ -24,5 +24,8 @@ func RegisterRoutes(mux *http.ServeMux, envConfig config.EnvConfig, queries *dat
 	auth.RegisterRoutes(mux, AuthRoute)
 	project.RegisterRoutes(mux, ProjectRoute)
 	monitor.RegisterRoutes(mux, MonitorRoute)
-	test.RegisterRoutes(mux, TestRoute)
+
+	if envConfig.NodeENV == "development" {
+		test.RegisterRoutes(mux, TestRoute)
+	}
 }

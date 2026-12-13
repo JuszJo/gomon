@@ -3,6 +3,7 @@ package config
 type EnvConfig struct {
 	DatabaseURL string
 	JWTSecret   string
+	NodeENV     string
 }
 
 func New() EnvConfig {
@@ -11,6 +12,7 @@ func New() EnvConfig {
 	loader := &envLoader{envs: []env{
 		{Name: "DATABASE_URL", Target: &cfg.DatabaseURL},
 		{Name: "JWT_SECRET", Target: &cfg.JWTSecret},
+		{Name: "NODE_ENV", Target: &cfg.NodeENV},
 	}}
 
 	loader.initEnvs()
