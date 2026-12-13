@@ -51,3 +51,33 @@ func (q *Queries) EnqueueOutboxJob(ctx context.Context, arg EnqueueOutboxJobPara
 	)
 	return i, err
 }
+
+const getOutboxJobByID = `-- name: GetOutboxJobByID :one
+SELECT id, queue_name, job_name, payload, status, created_at
+FROM outbox_jobs
+WHERE id = $1
+LIMIT 1
+`
+
+type GetOutboxJobByIDRow struct {
+	ID        uuid.UUID          `json:"id"`
+	QueueName string             `json:"queue_name"`
+	JobName   string             `json:"job_name"`
+	Payload   json.RawMessage    `json:"payload"`
+	Status    string             `json:"status"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) GetOutboxJobByID(ctx context.Context, id uuid.UUID) (GetOutboxJobByIDRow, error) {
+	row := q.db.QueryRow(ctx, getOutboxJobByID, id)
+	var i GetOutboxJobByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.QueueName,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}

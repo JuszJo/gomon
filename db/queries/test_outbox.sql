@@ -5,3 +5,9 @@ INSERT INTO test_outbox_jobs (
 )
 VALUES ($1, $2)
 RETURNING *;
+
+-- name: GetTestOutboxJobByID :one
+SELECT *
+FROM test_outbox_jobs
+WHERE id = $1
+LIMIT 1;

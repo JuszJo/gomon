@@ -8,6 +8,8 @@ package database
 import (
 	"context"
 	"encoding/json"
+
+	"uuid"
 )
 
 const enqueueTestOutboxJob = `-- name: EnqueueTestOutboxJob :one
@@ -26,6 +28,20 @@ type EnqueueTestOutboxJobParams struct {
 
 func (q *Queries) EnqueueTestOutboxJob(ctx context.Context, arg EnqueueTestOutboxJobParams) (TestOutboxJob, error) {
 	row := q.db.QueryRow(ctx, enqueueTestOutboxJob, arg.JobName, arg.Payload)
+	var i TestOutboxJob
+	err := row.Scan(&i.ID, &i.JobName, &i.Payload)
+	return i, err
+}
+
+const getTestOutboxJobByID = `-- name: GetTestOutboxJobByID :one
+SELECT id, job_name, payload
+FROM test_outbox_jobs
+WHERE id = $1
+LIMIT 1
+`
+
+func (q *Queries) GetTestOutboxJobByID(ctx context.Context, id uuid.UUID) (TestOutboxJob, error) {
+	row := q.db.QueryRow(ctx, getTestOutboxJobByID, id)
 	var i TestOutboxJob
 	err := row.Scan(&i.ID, &i.JobName, &i.Payload)
 	return i, err
