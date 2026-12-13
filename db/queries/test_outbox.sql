@@ -11,3 +11,9 @@ SELECT *
 FROM test_outbox_jobs
 WHERE id = $1
 LIMIT 1;
+
+-- name: GetPendingTestOutboxJobs :many
+SELECT *
+FROM test_outbox_jobs
+WHERE status = 'pending'
+ORDER BY created_at ASC;

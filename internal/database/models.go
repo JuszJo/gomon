@@ -111,9 +111,12 @@ type Project struct {
 }
 
 type TestOutboxJob struct {
-	ID      uuid.UUID       `json:"id"`
-	JobName string          `json:"job_name"`
-	Payload json.RawMessage `json:"payload"`
+	ID        uuid.UUID          `json:"id"`
+	JobName   string             `json:"job_name"`
+	Payload   json.RawMessage    `json:"payload"`
+	Status    string             `json:"status"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type User struct {

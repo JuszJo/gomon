@@ -18,7 +18,7 @@ INSERT INTO test_outbox_jobs (
     payload
 )
 VALUES ($1, $2)
-RETURNING id, job_name, payload
+RETURNING id, job_name, payload, status, created_at, updated_at
 `
 
 type EnqueueTestOutboxJobParams struct {
@@ -29,12 +29,53 @@ type EnqueueTestOutboxJobParams struct {
 func (q *Queries) EnqueueTestOutboxJob(ctx context.Context, arg EnqueueTestOutboxJobParams) (TestOutboxJob, error) {
 	row := q.db.QueryRow(ctx, enqueueTestOutboxJob, arg.JobName, arg.Payload)
 	var i TestOutboxJob
-	err := row.Scan(&i.ID, &i.JobName, &i.Payload)
+	err := row.Scan(
+		&i.ID,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }
 
+const getPendingTestOutboxJobs = `-- name: GetPendingTestOutboxJobs :many
+SELECT id, job_name, payload, status, created_at, updated_at
+FROM test_outbox_jobs
+WHERE status = 'pending'
+ORDER BY created_at ASC
+`
+
+func (q *Queries) GetPendingTestOutboxJobs(ctx context.Context) ([]TestOutboxJob, error) {
+	rows, err := q.db.Query(ctx, getPendingTestOutboxJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TestOutboxJob
+	for rows.Next() {
+		var i TestOutboxJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.JobName,
+			&i.Payload,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getTestOutboxJobByID = `-- name: GetTestOutboxJobByID :one
-SELECT id, job_name, payload
+SELECT id, job_name, payload, status, created_at, updated_at
 FROM test_outbox_jobs
 WHERE id = $1
 LIMIT 1
@@ -43,6 +84,13 @@ LIMIT 1
 func (q *Queries) GetTestOutboxJobByID(ctx context.Context, id uuid.UUID) (TestOutboxJob, error) {
 	row := q.db.QueryRow(ctx, getTestOutboxJobByID, id)
 	var i TestOutboxJob
-	err := row.Scan(&i.ID, &i.JobName, &i.Payload)
+	err := row.Scan(
+		&i.ID,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
 	return i, err
 }

@@ -81,3 +81,42 @@ func (q *Queries) GetOutboxJobByID(ctx context.Context, id uuid.UUID) (GetOutbox
 	)
 	return i, err
 }
+
+const getPendingOutboxJobs = `-- name: GetPendingOutboxJobs :many
+SELECT id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+FROM outbox_jobs
+WHERE status = 'pending'
+ORDER BY created_at ASC
+`
+
+func (q *Queries) GetPendingOutboxJobs(ctx context.Context) ([]OutboxJob, error) {
+	rows, err := q.db.Query(ctx, getPendingOutboxJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OutboxJob
+	for rows.Next() {
+		var i OutboxJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.QueueName,
+			&i.JobName,
+			&i.Payload,
+			&i.Status,
+			&i.Attempts,
+			&i.LastError,
+			&i.AvailableAt,
+			&i.LockedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
