@@ -2,10 +2,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/JuszJo/api-reliability/cmd/config"
 	"github.com/JuszJo/api-reliability/internal/database"
@@ -24,23 +28,28 @@ func main() {
 func run() error {
 	_ = godotenv.Load()
 
-	EnvConfig := config.New()
+	envConfig := config.New()
 
-	dsn := EnvConfig.DatabaseURL
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slog.LevelInfo,
+	}))
 
-	ctx := context.Background()
+	// Listen for SIGINT and SIGTERM.
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+		syscall.SIGINT,
+	)
+	defer stop()
 
-	pool, err := pgxpool.New(ctx, dsn)
+	pool, err := pgxpool.New(ctx, envConfig.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
 
 	queries := database.New(pool)
-
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelInfo,
-	}))
 
 	mux := http.NewServeMux()
 
@@ -54,11 +63,43 @@ func run() error {
 		Handler: handler,
 	}
 
-	routes.RegisterRoutes(mux, EnvConfig, queries, pool)
+	routes.RegisterRoutes(mux, envConfig, queries, pool)
 
-	log.Println("Server listening on :8080")
+	serverErr := make(chan error, 1)
 
-	return srv.ListenAndServe()
+	go func() {
+		logger.Info("Server listening", "addr", srv.Addr)
 
-	// return http.ListenAndServe(":8080", mux)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+		}
+	}()
+
+	select {
+	case <-ctx.Done():
+		logger.Info("Shutdown signal received")
+
+	case err := <-serverErr:
+		return err
+	}
+
+	shutdownCtx, cancel := context.WithTimeout(
+		context.Background(),
+		10*time.Second,
+	)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error("Graceful shutdown failed", "error", err)
+
+		if closeErr := srv.Close(); closeErr != nil {
+			logger.Error("Force close failed", "error", closeErr)
+		}
+
+		return err
+	}
+
+	logger.Info("Server stopped gracefully")
+
+	return nil
 }
