@@ -110,6 +110,12 @@ type Project struct {
 	DefaultHeaders map[string]string  `json:"default_headers"`
 }
 
+type TestOutboxJob struct {
+	ID      uuid.UUID       `json:"id"`
+	JobName string          `json:"job_name"`
+	Payload json.RawMessage `json:"payload"`
+}
+
 type User struct {
 	ID           uuid.UUID          `json:"id"`
 	FirstName    string             `json:"first_name"`
