@@ -39,7 +39,6 @@ func run() error {
 		context.Background(),
 		os.Interrupt,
 		syscall.SIGTERM,
-		syscall.SIGINT,
 	)
 	defer stop()
 
