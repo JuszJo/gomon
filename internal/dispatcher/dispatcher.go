@@ -3,9 +3,12 @@ package dispatcher
 import (
 	"context"
 	"log"
+
+	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func Start(ctx context.Context, wake <-chan struct{}) {
+func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, wake <-chan struct{}) {
 	for {
 		select {
 		case <-wake:

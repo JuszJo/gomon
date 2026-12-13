@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/JuszJo/api-reliability/cmd/config"
+	"github.com/JuszJo/api-reliability/internal/database"
 	"github.com/JuszJo/api-reliability/internal/dispatcher"
 	"github.com/JuszJo/api-reliability/internal/listener"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
 
@@ -27,6 +29,14 @@ func main() {
 
 	envConfig := config.New()
 
+	pool, err := pgxpool.New(ctx, envConfig.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
+	queries := database.New(pool)
+
 	var wg sync.WaitGroup
 
 	wake := make(chan struct{}, 1)
@@ -40,7 +50,7 @@ func main() {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		dispatcher.Start(ctx, wake)
+		dispatcher.Start(ctx, pool, queries, wake)
 	}()
 
 	<-ctx.Done()
