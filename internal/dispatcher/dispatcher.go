@@ -14,6 +14,13 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, w
 		case <-wake:
 			log.Println("Dispatcher woken")
 
+			_, err := queries.GetPendingTestOutboxJobs(ctx)
+
+			if err != nil {
+				log.Print(err)
+				continue
+			}
+
 			// TODO: Fetch and process pending jobs.
 
 		case <-ctx.Done():

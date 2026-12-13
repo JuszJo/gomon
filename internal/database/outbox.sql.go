@@ -86,7 +86,9 @@ const getPendingOutboxJobs = `-- name: GetPendingOutboxJobs :many
 SELECT id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
 FROM outbox_jobs
 WHERE status = 'pending'
+AND available_at <= NOW()
 ORDER BY created_at ASC
+FOR UPDATE SKIP LOCKED
 `
 
 func (q *Queries) GetPendingOutboxJobs(ctx context.Context) ([]OutboxJob, error) {

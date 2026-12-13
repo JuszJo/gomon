@@ -111,12 +111,16 @@ type Project struct {
 }
 
 type TestOutboxJob struct {
-	ID        uuid.UUID          `json:"id"`
-	JobName   string             `json:"job_name"`
-	Payload   json.RawMessage    `json:"payload"`
-	Status    string             `json:"status"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID          uuid.UUID          `json:"id"`
+	JobName     string             `json:"job_name"`
+	Payload     json.RawMessage    `json:"payload"`
+	Status      string             `json:"status"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	Attempts    int32              `json:"attempts"`
+	LastError   pgtype.Text        `json:"last_error"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+	LockedAt    pgtype.Timestamptz `json:"locked_at"`
+	CompletedAt pgtype.Timestamptz `json:"completed_at"`
 }
 
 type User struct {

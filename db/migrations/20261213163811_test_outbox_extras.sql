@@ -1,0 +1,19 @@
+-- +goose Up
+
+ALTER TABLE test_outbox_jobs
+ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN last_error TEXT,
+ADD COLUMN available_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ADD COLUMN locked_at TIMESTAMPTZ,
+ADD COLUMN completed_at TIMESTAMPTZ,
+DROP COLUMN IF EXISTS updated_at;
+
+
+-- +goose Down
+
+ALTER TABLE test_outbox_jobs
+DROP COLUMN IF EXISTS attempts,
+DROP COLUMN IF EXISTS last_error,
+DROP COLUMN IF EXISTS available_at,
+DROP COLUMN IF EXISTS locked_at,
+DROP COLUMN IF EXISTS completed_at;

@@ -17,4 +17,6 @@ LIMIT 1;
 SELECT *
 FROM outbox_jobs
 WHERE status = 'pending'
-ORDER BY created_at ASC;
+AND available_at <= NOW()
+ORDER BY created_at ASC
+FOR UPDATE SKIP LOCKED;
