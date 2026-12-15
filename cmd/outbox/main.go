@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"github.com/JuszJo/api-reliability/cmd/config"
+	"github.com/JuszJo/api-reliability/cmd/outbox/dispatcher"
+	"github.com/JuszJo/api-reliability/cmd/outbox/listener"
+	"github.com/JuszJo/api-reliability/cmd/outbox/queue"
 	"github.com/JuszJo/api-reliability/internal/database"
-	"github.com/JuszJo/api-reliability/internal/dispatcher"
-	"github.com/JuszJo/api-reliability/internal/listener"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	"github.com/taskforcesh/bullmq-go/postgresbackend"
 )
 
 func main() {
@@ -37,6 +39,27 @@ func main() {
 
 	queries := database.New(pool)
 
+	cfg, err := pgxpool.ParseConfig(envConfig.DatabaseURL)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	cfg.ConnConfig.RuntimeParams["search_path"] = "bullmq"
+
+	bullPool, err := pgxpool.NewWithConfig(ctx, cfg)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer bullPool.Close()
+
+	queueManager := queue.NewManager(postgresbackend.Options{
+		Pool: bullPool,
+	})
+	defer queueManager.Close()
+
 	var wg sync.WaitGroup
 
 	wake := make(chan struct{}, 1)
@@ -50,7 +73,7 @@ func main() {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		dispatcher.Start(ctx, pool, queries, wake)
+		dispatcher.Start(ctx, pool, queries, queueManager, wake)
 	}()
 
 	<-ctx.Done()

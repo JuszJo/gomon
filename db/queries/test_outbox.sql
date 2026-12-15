@@ -1,9 +1,10 @@
 -- name: EnqueueTestOutboxJob :one
 INSERT INTO test_outbox_jobs (
+    queue_name,
     job_name,
     payload
 )
-VALUES ($1, $2)
+VALUES ($1, $2, $3)
 RETURNING *;
 
 -- name: GetTestOutboxJobByID :one

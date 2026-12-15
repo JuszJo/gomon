@@ -121,6 +121,7 @@ type TestOutboxJob struct {
 	AvailableAt pgtype.Timestamptz `json:"available_at"`
 	LockedAt    pgtype.Timestamptz `json:"locked_at"`
 	CompletedAt pgtype.Timestamptz `json:"completed_at"`
+	QueueName   string             `json:"queue_name"`
 }
 
 type User struct {

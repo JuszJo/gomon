@@ -14,20 +14,22 @@ import (
 
 const enqueueTestOutboxJob = `-- name: EnqueueTestOutboxJob :one
 INSERT INTO test_outbox_jobs (
+    queue_name,
     job_name,
     payload
 )
-VALUES ($1, $2)
-RETURNING id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at
+VALUES ($1, $2, $3)
+RETURNING id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at, queue_name
 `
 
 type EnqueueTestOutboxJobParams struct {
-	JobName string          `json:"job_name"`
-	Payload json.RawMessage `json:"payload"`
+	QueueName string          `json:"queue_name"`
+	JobName   string          `json:"job_name"`
+	Payload   json.RawMessage `json:"payload"`
 }
 
 func (q *Queries) EnqueueTestOutboxJob(ctx context.Context, arg EnqueueTestOutboxJobParams) (TestOutboxJob, error) {
-	row := q.db.QueryRow(ctx, enqueueTestOutboxJob, arg.JobName, arg.Payload)
+	row := q.db.QueryRow(ctx, enqueueTestOutboxJob, arg.QueueName, arg.JobName, arg.Payload)
 	var i TestOutboxJob
 	err := row.Scan(
 		&i.ID,
@@ -40,12 +42,13 @@ func (q *Queries) EnqueueTestOutboxJob(ctx context.Context, arg EnqueueTestOutbo
 		&i.AvailableAt,
 		&i.LockedAt,
 		&i.CompletedAt,
+		&i.QueueName,
 	)
 	return i, err
 }
 
 const getPendingTestOutboxJobs = `-- name: GetPendingTestOutboxJobs :many
-SELECT id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at
+SELECT id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at, queue_name
 FROM test_outbox_jobs
 WHERE status = 'pending'
 AND available_at <= NOW()
@@ -73,6 +76,7 @@ func (q *Queries) GetPendingTestOutboxJobs(ctx context.Context) ([]TestOutboxJob
 			&i.AvailableAt,
 			&i.LockedAt,
 			&i.CompletedAt,
+			&i.QueueName,
 		); err != nil {
 			return nil, err
 		}
@@ -85,7 +89,7 @@ func (q *Queries) GetPendingTestOutboxJobs(ctx context.Context) ([]TestOutboxJob
 }
 
 const getTestOutboxJobByID = `-- name: GetTestOutboxJobByID :one
-SELECT id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at
+SELECT id, job_name, payload, status, created_at, attempts, last_error, available_at, locked_at, completed_at, queue_name
 FROM test_outbox_jobs
 WHERE id = $1
 LIMIT 1
@@ -105,6 +109,7 @@ func (q *Queries) GetTestOutboxJobByID(ctx context.Context, id uuid.UUID) (TestO
 		&i.AvailableAt,
 		&i.LockedAt,
 		&i.CompletedAt,
+		&i.QueueName,
 	)
 	return i, err
 }

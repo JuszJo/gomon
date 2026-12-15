@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/JuszJo/api-reliability/cmd/config"
+	"github.com/JuszJo/api-reliability/cmd/runner/worker"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+	"github.com/taskforcesh/bullmq-go/postgresbackend"
+)
+
+func main() {
+	signalCtx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
+
+	_ = godotenv.Load()
+
+	envConfig := config.New()
+
+	// pool, err := pgxpool.New(signalCtx, envConfig.DatabaseURL)
+	// if err != nil {
+	// 	log.Fatal(err)
+	// }
+	// defer pool.Close()
+
+	cfg, err := pgxpool.ParseConfig(envConfig.DatabaseURL)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	cfg.ConnConfig.RuntimeParams["search_path"] = "bullmq"
+
+	pool, err := pgxpool.NewWithConfig(signalCtx, cfg)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer pool.Close()
+
+	backend := postgresbackend.New(postgresbackend.Options{
+		Pool: pool,
+	})
+
+	monitorWorker, err := worker.New(backend)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	defer cancelRun()
+
+	go func() {
+		<-signalCtx.Done()
+
+		log.Println("Shutdown signal received")
+
+		shutdownTimer := time.AfterFunc(30*time.Second, cancelRun)
+		defer shutdownTimer.Stop()
+
+		if err := monitorWorker.Close(); err != nil {
+			log.Printf("Worker shutdown error: %v", err)
+		}
+	}()
+
+	log.Println("Monitor worker starting")
+
+	err = monitorWorker.Run(runCtx)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		log.Printf("Worker stopped with error: %v", err)
+	}
+
+	if err := monitorWorker.Close(); err != nil {
+		log.Printf("Worker cleanup error: %v", err)
+	}
+
+	log.Println("Worker shutdown completed")
+}
