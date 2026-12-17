@@ -15,6 +15,7 @@ import (
 	"github.com/JuszJo/api-reliability/internal/database"
 	"github.com/JuszJo/api-reliability/internal/middleware"
 	"github.com/JuszJo/api-reliability/internal/routes"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 )
@@ -42,7 +43,17 @@ func run() error {
 	)
 	defer stop()
 
-	pool, err := pgxpool.New(ctx, envConfig.DatabaseURL)
+	poolCfg, err := pgxpool.ParseConfig(envConfig.DatabaseURL)
+
+	if err != nil {
+		return err
+	}
+
+	if envConfig.PGProvider == "supabase" {
+		poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return err
 	}

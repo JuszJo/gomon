@@ -59,5 +59,5 @@ func (r_ctx *routeContext) HandleInsertTestOutbox(w http.ResponseWriter, r *http
 		return
 	}
 
-	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]string{"message": "success"})
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, nil)
 }

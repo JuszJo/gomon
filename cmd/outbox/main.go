@@ -14,6 +14,7 @@ import (
 	"github.com/JuszJo/api-reliability/cmd/outbox/listener"
 	"github.com/JuszJo/api-reliability/cmd/outbox/queue"
 	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/taskforcesh/bullmq-go/postgresbackend"
@@ -31,7 +32,18 @@ func main() {
 
 	envConfig := config.New()
 
-	pool, err := pgxpool.New(ctx, envConfig.DatabaseURL)
+	poolCfg, err := pgxpool.ParseConfig(envConfig.DatabaseURL)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if envConfig.PGProvider == "supabase" {
+		poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -43,6 +55,10 @@ func main() {
 
 	if err != nil {
 		log.Fatal(err)
+	}
+
+	if envConfig.PGProvider == "supabase" {
+		cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 	}
 
 	cfg.ConnConfig.RuntimeParams["search_path"] = "bullmq"
