@@ -6,6 +6,8 @@ type EnvConfig struct {
 	NodeENV             string
 	DatabaseListenerURL string
 	PGProvider          string
+	ListenerTable       string
+	WorkerQueueName     string
 }
 
 func New() EnvConfig {
@@ -17,6 +19,8 @@ func New() EnvConfig {
 		{Name: "NODE_ENV", Target: &cfg.NodeENV},
 		{Name: "DATABASE_LISTENER_URL", Target: &cfg.DatabaseListenerURL},
 		{Name: "PG_PROVIDER", Target: &cfg.PGProvider},
+		{Name: "LISTENER_TABLE", Target: &cfg.ListenerTable},
+		{Name: "WORKER_QUEUE_NAME", Target: &cfg.WorkerQueueName},
 	}}
 
 	loader.initEnvs()

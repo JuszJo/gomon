@@ -10,11 +10,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-var JOB_NAME = "test_outbox_jobs"
+// default
+var LISTENER_TABLE = "outbox_jobs"
 
-func WithRetry(ctx context.Context, dsn string, wake chan<- struct{}) {
+func WithRetry(ctx context.Context, dsn string, listenerTable string, wake chan<- struct{}) {
 	backoff := 1 * time.Second
 	maxBackoff := 30 * time.Second
+
+	LISTENER_TABLE = listenerTable
 
 	for {
 		if ctx.Err() != nil {
@@ -64,14 +67,14 @@ func listen(ctx context.Context, dsn string, cb func(), wake chan<- struct{}) er
 		_ = conn.Close(shutdown_ctx)
 	}()
 
-	if _, err = conn.Exec(ctx, fmt.Sprintf("LISTEN %s", JOB_NAME)); err != nil {
+	if _, err = conn.Exec(ctx, fmt.Sprintf("LISTEN %s", LISTENER_TABLE)); err != nil {
 		log.Printf("Failed to listen %v\n", err)
 
 		return err
 	}
 
 	cb()
-	log.Printf("Listening on %s...\n", JOB_NAME)
+	log.Printf("Listening on %s...\n", LISTENER_TABLE)
 
 	// TODO: run manually lookup for pending jobs here incase of connection drops
 

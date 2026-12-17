@@ -72,7 +72,7 @@ func main() {
 		Pool: bullPool,
 	})
 
-	monitorWorker, err := worker.New(backend, queries)
+	queueWorker, err := worker.New(backend, envConfig.WorkerQueueName, queries)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -88,19 +88,19 @@ func main() {
 		shutdownTimer := time.AfterFunc(30*time.Second, cancelRun)
 		defer shutdownTimer.Stop()
 
-		if err := monitorWorker.Close(); err != nil {
+		if err := queueWorker.Close(); err != nil {
 			log.Printf("Worker shutdown error: %v", err)
 		}
 	}()
 
-	log.Println("Monitor worker starting")
+	log.Printf("Queue: (%v), worker starting...\n", envConfig.WorkerQueueName)
 
-	err = monitorWorker.Run(runCtx)
+	err = queueWorker.Run(runCtx)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("Worker stopped with error: %v", err)
 	}
 
-	if err := monitorWorker.Close(); err != nil {
+	if err := queueWorker.Close(); err != nil {
 		log.Printf("Worker cleanup error: %v", err)
 	}
 

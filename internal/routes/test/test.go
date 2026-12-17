@@ -42,7 +42,7 @@ func (r_ctx *routeContext) HandleInsertTestOutbox(w http.ResponseWriter, r *http
 		"name": "joshua",
 	})
 
-	_, err = qtx.EnqueueTestOutboxJob(r.Context(), database.EnqueueTestOutboxJobParams{
+	_, err = qtx.EnqueueOutboxJob(r.Context(), database.EnqueueOutboxJobParams{
 		QueueName: "outbox_test",
 		JobName:   "test_monitor_job",
 		Payload:   payload,

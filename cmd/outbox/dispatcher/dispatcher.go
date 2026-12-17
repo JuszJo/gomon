@@ -20,24 +20,25 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 		case <-wake:
 			log.Println("Dispatcher woken")
 
-			testJobs, err := queries.GetPendingTestOutboxJobs(ctx)
+			testJobs, err := queries.GetPendingOutboxJobs(ctx)
 
 			if err != nil {
 				log.Print(err)
 				continue
 			}
-
-			bullQueue, err := queueManager.Get("outbox_test")
-
-			if err != nil {
-				log.Print(err)
-				continue
-			}
-
-			log.Println("Adding job(s) to bullmq...")
 
 			for _, job := range testJobs {
-				claimed, err := queries.MarkTestOutboxJobProcessing(ctx, job.ID)
+				bullQueue, err := queueManager.Get(job.QueueName)
+
+				if err != nil {
+					log.Printf("Error getting %v queue\n", job.QueueName)
+					log.Println(err)
+					continue
+				}
+
+				log.Println("Adding job(s) to bullmq...")
+
+				claimed, err := queries.MarkOutboxJobProcessing(ctx, job.ID)
 				if errors.Is(err, pgx.ErrNoRows) {
 					continue // already claimed/moved by another worker
 				}

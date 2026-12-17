@@ -9,36 +9,60 @@ import (
 	bullmq "github.com/taskforcesh/bullmq-go"
 )
 
+// default
+var QueueName = "monitor"
+
 const (
-	QueueName  = "outbox_test"
-	WorkerName = "worker_test"
+	WorkerName = "worker"
 )
 
 type Worker struct {
 	worker *bullmq.Worker
 }
 
-func New(backend bullmq.BackendFactory, queries *database.Queries) (*Worker, error) {
+func New(backend bullmq.BackendFactory, queueName string, queries *database.Queries) (*Worker, error) {
+	QueueName = queueName
+
 	monitorWorker, err := bullmq.NewWorker(
 		QueueName,
 		func(ctx context.Context, job *bullmq.Job) (any, error) {
-			_, err := processOutboxTestCheck(ctx, job)
+			if QueueName == "outbox_test" {
+				_, err := processOutboxTestCheck(job)
 
-			if err != nil {
-				return nil, err
+				if err != nil {
+					return nil, err
+				}
+
+				jobId, _ := uuid.Parse(job.ID)
+
+				_, err = queries.MarkOutboxJobCompleted(ctx, jobId)
+
+				if err != nil {
+					log.Printf("Error marking test outbox %v as completed", job.ID)
+				}
+
+				log.Printf("Test Outbox job %v completed", job.ID)
+
+				return nil, nil
+			} else {
+				_, err := processMonitorCheck(ctx, job, queries)
+
+				if err != nil {
+					return nil, err
+				}
+
+				jobId, _ := uuid.Parse(job.ID)
+
+				_, err = queries.MarkOutboxJobCompleted(ctx, jobId)
+
+				if err != nil {
+					log.Printf("Error marking outbox %v as completed", job.ID)
+				}
+
+				log.Printf("Outbox job %v marked as completed", job.ID)
+
+				return nil, nil
 			}
-
-			jobId, _ := uuid.Parse(job.ID)
-
-			_, err = queries.MarkTestOutboxJobCompleted(ctx, jobId)
-
-			if err != nil {
-				log.Printf("Error marking outbox %v as completed", job.ID)
-			}
-
-			log.Printf("Outbox job %v marked as completed", job.ID)
-
-			return nil, nil
 		},
 		&bullmq.WorkerOptions{
 			Backend:     backend,
