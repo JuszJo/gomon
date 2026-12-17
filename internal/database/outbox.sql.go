@@ -122,3 +122,137 @@ func (q *Queries) GetPendingOutboxJobs(ctx context.Context) ([]OutboxJob, error)
 	}
 	return items, nil
 }
+
+const markOutboxJobCompleted = `-- name: MarkOutboxJobCompleted :one
+UPDATE outbox_jobs
+SET
+    status = 'completed',
+    completed_at = NOW(),
+    locked_at = NULL,
+    last_error = NULL
+WHERE id = $1
+  AND status = 'processing'
+RETURNING id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+`
+
+func (q *Queries) MarkOutboxJobCompleted(ctx context.Context, id uuid.UUID) (OutboxJob, error) {
+	row := q.db.QueryRow(ctx, markOutboxJobCompleted, id)
+	var i OutboxJob
+	err := row.Scan(
+		&i.ID,
+		&i.QueueName,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.AvailableAt,
+		&i.LockedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const markOutboxJobFailed = `-- name: MarkOutboxJobFailed :one
+UPDATE outbox_jobs
+SET
+    status = 'failed',
+    attempts = attempts + 1,
+    last_error = $2,
+    locked_at = NULL
+WHERE id = $1
+  AND status = 'processing'
+RETURNING id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+`
+
+type MarkOutboxJobFailedParams struct {
+	ID        uuid.UUID   `json:"id"`
+	LastError pgtype.Text `json:"last_error"`
+}
+
+func (q *Queries) MarkOutboxJobFailed(ctx context.Context, arg MarkOutboxJobFailedParams) (OutboxJob, error) {
+	row := q.db.QueryRow(ctx, markOutboxJobFailed, arg.ID, arg.LastError)
+	var i OutboxJob
+	err := row.Scan(
+		&i.ID,
+		&i.QueueName,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.AvailableAt,
+		&i.LockedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const markOutboxJobProcessing = `-- name: MarkOutboxJobProcessing :one
+UPDATE outbox_jobs
+SET
+    status = 'processing',
+    locked_at = NOW()
+WHERE id = $1
+  AND status = 'pending'
+RETURNING id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+`
+
+func (q *Queries) MarkOutboxJobProcessing(ctx context.Context, id uuid.UUID) (OutboxJob, error) {
+	row := q.db.QueryRow(ctx, markOutboxJobProcessing, id)
+	var i OutboxJob
+	err := row.Scan(
+		&i.ID,
+		&i.QueueName,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.AvailableAt,
+		&i.LockedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const rescheduleOutboxJobRetry = `-- name: RescheduleOutboxJobRetry :one
+UPDATE outbox_jobs
+SET
+    status = 'pending',
+    attempts = attempts + 1,
+    last_error = $2,
+    available_at = $3,
+    locked_at = NULL
+WHERE id = $1
+  AND status = 'processing'
+RETURNING id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+`
+
+type RescheduleOutboxJobRetryParams struct {
+	ID          uuid.UUID          `json:"id"`
+	LastError   pgtype.Text        `json:"last_error"`
+	AvailableAt pgtype.Timestamptz `json:"available_at"`
+}
+
+func (q *Queries) RescheduleOutboxJobRetry(ctx context.Context, arg RescheduleOutboxJobRetryParams) (OutboxJob, error) {
+	row := q.db.QueryRow(ctx, rescheduleOutboxJobRetry, arg.ID, arg.LastError, arg.AvailableAt)
+	var i OutboxJob
+	err := row.Scan(
+		&i.ID,
+		&i.QueueName,
+		&i.JobName,
+		&i.Payload,
+		&i.Status,
+		&i.Attempts,
+		&i.LastError,
+		&i.AvailableAt,
+		&i.LockedAt,
+		&i.CompletedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}

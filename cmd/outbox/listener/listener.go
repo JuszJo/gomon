@@ -84,6 +84,10 @@ func listen(ctx context.Context, dsn string, cb func(), wake chan<- struct{}) er
 
 		log.Printf("Notification received, %s %d %s", notification.Channel, notification.PID, notification.Payload)
 
-		wake <- struct{}{}
+		select {
+		case wake <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 }

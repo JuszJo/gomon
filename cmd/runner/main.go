@@ -11,6 +11,7 @@ import (
 
 	"github.com/JuszJo/api-reliability/cmd/config"
 	"github.com/JuszJo/api-reliability/cmd/runner/worker"
+	"github.com/JuszJo/api-reliability/internal/database"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/taskforcesh/bullmq-go/postgresbackend"
@@ -28,11 +29,13 @@ func main() {
 
 	envConfig := config.New()
 
-	// pool, err := pgxpool.New(signalCtx, envConfig.DatabaseURL)
-	// if err != nil {
-	// 	log.Fatal(err)
-	// }
-	// defer pool.Close()
+	pool, err := pgxpool.New(signalCtx, envConfig.DatabaseURL)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
+	queries := database.New(pool)
 
 	cfg, err := pgxpool.ParseConfig(envConfig.DatabaseURL)
 
@@ -42,19 +45,19 @@ func main() {
 
 	cfg.ConnConfig.RuntimeParams["search_path"] = "bullmq"
 
-	pool, err := pgxpool.NewWithConfig(signalCtx, cfg)
+	bullPool, err := pgxpool.NewWithConfig(signalCtx, cfg)
 
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	defer pool.Close()
+	defer bullPool.Close()
 
 	backend := postgresbackend.New(postgresbackend.Options{
-		Pool: pool,
+		Pool: bullPool,
 	})
 
-	monitorWorker, err := worker.New(backend)
+	monitorWorker, err := worker.New(backend, queries)
 	if err != nil {
 		log.Fatal(err)
 	}

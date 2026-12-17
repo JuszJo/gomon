@@ -3,7 +3,9 @@ package worker
 import (
 	"context"
 	"log"
+	"uuid"
 
+	"github.com/JuszJo/api-reliability/internal/database"
 	bullmq "github.com/taskforcesh/bullmq-go"
 )
 
@@ -16,10 +18,28 @@ type Worker struct {
 	worker *bullmq.Worker
 }
 
-func New(backend bullmq.BackendFactory) (*Worker, error) {
+func New(backend bullmq.BackendFactory, queries *database.Queries) (*Worker, error) {
 	monitorWorker, err := bullmq.NewWorker(
 		QueueName,
-		processOutboxTestCheck,
+		func(ctx context.Context, job *bullmq.Job) (any, error) {
+			_, err := processOutboxTestCheck(ctx, job)
+
+			if err != nil {
+				return nil, err
+			}
+
+			jobId, _ := uuid.Parse(job.ID)
+
+			_, err = queries.MarkTestOutboxJobCompleted(ctx, jobId)
+
+			if err != nil {
+				log.Printf("Error marking outbox %v as completed", job.ID)
+			}
+
+			log.Printf("Outbox job %v marked as completed", job.ID)
+
+			return nil, nil
+		},
 		&bullmq.WorkerOptions{
 			Backend:     backend,
 			Name:        WorkerName,
