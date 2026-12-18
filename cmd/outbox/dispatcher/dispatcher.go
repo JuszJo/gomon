@@ -2,6 +2,7 @@ package dispatcher
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"time"
@@ -36,29 +37,57 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 					continue
 				}
 
-				log.Println("Adding job(s) to bullmq...")
+				if job.QueueName == "monitor" {
+					var m database.Monitor
 
-				claimed, err := queries.MarkOutboxJobProcessing(ctx, job.ID)
-				if errors.Is(err, pgx.ErrNoRows) {
-					continue // already claimed/moved by another worker
+					if err := json.Unmarshal(job.Payload, &m); err != nil {
+						log.Printf("Error decoding monitor job %v", err)
+						continue
+					}
+
+					log.Println("Adding job(s) to bullmq...")
+
+					claimed, err := queries.MarkOutboxJobProcessing(ctx, job.ID)
+					if errors.Is(err, pgx.ErrNoRows) {
+						continue // already claimed/moved by another worker
+					}
+					if err != nil {
+						log.Print("Could not mark test outbox jobs for processing ", err)
+						continue
+					}
+
+					bullJob, err := bullQueue.UpsertJobScheduler(
+						ctx,
+						job.ID.String(),
+						bullmq.RepeatOptions{
+							Every: int64(m.IntervalSeconds) * 1000,
+						},
+						&bullmq.JobTemplate{
+							Name: claimed.JobName,
+							Data: claimed.Payload,
+							Opts: &bullmq.JobOptions{
+								JobID: job.ID.String(),
+							},
+						},
+					)
+
+					if err != nil {
+						retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+						_, retryErr := queries.RescheduleOutboxJobRetry(retryCtx, database.RescheduleOutboxJobRetryParams{
+							ID:          claimed.ID,
+							LastError:   pgtype.Text{String: err.Error(), Valid: true},
+							AvailableAt: pgtype.Timestamptz{Time: time.Now().Add(5 * time.Second), Valid: true},
+						})
+						cancel()
+
+						if retryErr != nil {
+							log.Printf("Failed to reschedule outbox job %v (enqueue err: %v): %v\n", claimed.ID, err, retryErr)
+						}
+						continue
+					}
+
+					log.Printf("Job added to queue, Id: %v", bullJob.ID)
 				}
-				if err != nil {
-					log.Print("Could not mark test outbox jobs for processing ", err)
-					continue
-				}
-
-				bullJob, err := bullQueue.Add(ctx, claimed.JobName, claimed.Payload, &bullmq.JobOptions{JobID: job.ID.String()})
-
-				if err != nil {
-					_, _ = queries.RescheduleOutboxJobRetry(ctx, database.RescheduleOutboxJobRetryParams{
-						ID:          claimed.ID,
-						LastError:   pgtype.Text{String: err.Error(), Valid: true},
-						AvailableAt: pgtype.Timestamptz{Time: time.Now().Add(5 * time.Second), Valid: true},
-					})
-					continue
-				}
-
-				log.Printf("Job added to queue, Id: %v", bullJob.ID)
 			}
 
 		case <-ctx.Done():
