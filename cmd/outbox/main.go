@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"sync"
@@ -76,6 +77,31 @@ func main() {
 	})
 	defer queueManager.Close()
 
+	var server *http.Server
+
+	if envConfig.ServerMode == "true" {
+		mux := http.NewServeMux()
+
+		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("ok"))
+		})
+
+		mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("ok"))
+		})
+
+		server = &http.Server{
+			Addr:    ":3000",
+			Handler: mux,
+		}
+
+		go func() {
+			if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				log.Printf("server listen: %v", err)
+			}
+		}()
+	}
+
 	var wg sync.WaitGroup
 
 	wake := make(chan struct{}, 1)
@@ -101,6 +127,12 @@ func main() {
 		10*time.Second,
 	)
 	defer cancel()
+
+	if server != nil {
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("server shutdown: %v", err)
+		}
+	}
 
 	done := make(chan struct{})
 

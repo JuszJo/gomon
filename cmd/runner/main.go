@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -68,6 +69,31 @@ func main() {
 
 	defer bullPool.Close()
 
+	var server *http.Server
+
+	if envConfig.ServerMode == "true" {
+		mux := http.NewServeMux()
+
+		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("ok"))
+		})
+
+		mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("ok"))
+		})
+
+		server = &http.Server{
+			Addr:    ":3000",
+			Handler: mux,
+		}
+
+		go func() {
+			if err := server.ListenAndServe(); err != nil && errors.Is(err, http.ErrServerClosed) {
+				log.Printf("server listen: %v", err)
+			}
+		}()
+	}
+
 	backend := postgresbackend.New(postgresbackend.Options{
 		Pool: bullPool,
 	})
@@ -98,6 +124,14 @@ func main() {
 	err = queueWorker.Run(runCtx)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		log.Printf("Worker stopped with error: %v", err)
+	}
+
+	if server != nil {
+		srvCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := server.Shutdown(srvCtx); err != nil {
+			log.Printf("server shutdown error: %v", err)
+		}
+		cancel()
 	}
 
 	if err := queueWorker.Close(); err != nil {

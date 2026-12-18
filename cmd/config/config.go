@@ -8,6 +8,7 @@ type EnvConfig struct {
 	PGProvider          string
 	ListenerTable       string
 	WorkerQueueName     string
+	ServerMode          string
 }
 
 func New() EnvConfig {
@@ -21,6 +22,7 @@ func New() EnvConfig {
 		{Name: "PG_PROVIDER", Target: &cfg.PGProvider},
 		{Name: "LISTENER_TABLE", Target: &cfg.ListenerTable},
 		{Name: "WORKER_QUEUE_NAME", Target: &cfg.WorkerQueueName},
+		{Name: "SERVER_MODE", Target: &cfg.ServerMode},
 	}}
 
 	loader.initEnvs()
