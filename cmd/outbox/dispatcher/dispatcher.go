@@ -45,6 +45,47 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 						continue
 					}
 
+					if !m.IsActive {
+						claimed, err := queries.MarkOutboxJobProcessing(ctx, job.ID)
+						if errors.Is(err, pgx.ErrNoRows) {
+							continue // already claimed/moved by another worker
+						}
+						if err != nil {
+							log.Print("Could not mark outbox jobs for processing ", err)
+							continue
+						}
+						_, rErr := bullQueue.RemoveJobScheduler(ctx, m.ID.String())
+
+						if rErr != nil {
+							retryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+							_, retryErr := queries.RescheduleOutboxJobRetry(retryCtx, database.RescheduleOutboxJobRetryParams{
+								ID:          claimed.ID,
+								LastError:   pgtype.Text{String: rErr.Error(), Valid: true},
+								AvailableAt: pgtype.Timestamptz{Time: time.Now().Add(5 * time.Second), Valid: true},
+							})
+							cancel()
+
+							if retryErr != nil {
+								log.Printf("Failed to reschedule outbox job %v (enqueue err: %v): %v\n", claimed.ID, err, retryErr)
+							}
+						} else {
+							log.Printf("Removed job scheduler %v", claimed.ID)
+
+							doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+							_, err = queries.MarkOutboxJobCompleted(doneCtx, claimed.ID)
+							cancel()
+
+							if err != nil {
+								log.Printf("Error marking outbox %v as completed: %v\n", claimed.ID, err)
+								continue
+							}
+
+							log.Printf("Outbox job %v marked as completed\n", claimed.ID)
+						}
+
+						continue
+					}
+
 					log.Println("Adding job(s) to bullmq...")
 
 					claimed, err := queries.MarkOutboxJobProcessing(ctx, job.ID)
@@ -58,14 +99,16 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 
 					bullJob, err := bullQueue.UpsertJobScheduler(
 						ctx,
-						job.ID.String(),
+						m.ID.String(),
 						bullmq.RepeatOptions{
 							Every: int64(m.IntervalSeconds) * 1000,
 						},
 						&bullmq.JobTemplate{
 							Name: claimed.JobName,
 							Data: claimed.Payload,
-							Opts: nil,
+							Opts: &bullmq.JobOptions{
+								Attempts: new(int64(claimed.Attempts)),
+							},
 						},
 					)
 

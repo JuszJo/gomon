@@ -39,6 +39,15 @@ type createMonitorRequestBody struct {
 	BodyContentType string            `json:"body_content_type"`
 }
 
+type ListMonitorsByProjectBody struct {
+	ProjectID string `json:"project_id"`
+}
+
+type setMonitorStatusBody struct {
+	ProjectID string `json:"project_id"`
+	IsActive  *bool  `json:"is_active"`
+}
+
 var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 
 func (b createMonitorRequestBody) validate() error {
@@ -198,4 +207,151 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 	}
 
 	response.WriteJSONDataResponseSuccess(w, http.StatusOK, monitor)
+}
+
+func (r_ctx *routeContext) HandleGetMonitors(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+
+		return
+	}
+
+	userId, _ := uuid.Parse(claims.UserID)
+
+	var body ListMonitorsByProjectBody
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
+
+		return
+	}
+
+	if body.ProjectID == "" {
+		httpx.HandleError(w, &httpx.HTTPError{Status: 400, Message: "invalid project id"})
+
+		return
+	}
+
+	projectId, err := uuid.Parse(body.ProjectID)
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	_, err = r_ctx.queries.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId})
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	monitors, err := r_ctx.queries.ListMonitorsByProject(r.Context(), projectId)
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, monitors)
+}
+
+func (r_ctx *routeContext) HandleSetMonitorActive(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+
+		return
+	}
+
+	userId, _ := uuid.Parse(claims.UserID)
+
+	var body setMonitorStatusBody
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
+
+		return
+	}
+
+	if body.ProjectID == "" {
+		httpx.HandleError(w, &httpx.HTTPError{Status: 400, Message: "invalid project id"})
+
+		return
+	}
+
+	if body.IsActive == nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: 400, Message: "invalid active flag"})
+
+		return
+	}
+
+	active := *body.IsActive
+	projectId, err := uuid.Parse(body.ProjectID)
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid monitor id"})
+
+		return
+	}
+
+	tx, err := r_ctx.pool.BeginTx(r.Context(), pgx.TxOptions{})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	qtx := r_ctx.queries.WithTx(tx)
+
+	_, err = qtx.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId})
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	result, err := qtx.SetMonitorActive(r.Context(), database.SetMonitorActiveParams{ID: monitorId, ProjectID: projectId, IsActive: active})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	payload, _ := json.Marshal(result)
+
+	_, err = qtx.EnqueueOutboxJob(r.Context(), database.EnqueueOutboxJobParams{
+		QueueName: "monitor",
+		JobName:   "monitor_job",
+		Payload:   payload,
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, result)
 }

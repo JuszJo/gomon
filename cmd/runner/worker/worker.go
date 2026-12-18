@@ -29,6 +29,7 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 				_, err := processOutboxTestCheck(job)
 
 				if err != nil {
+					log.Print(err)
 					return nil, err
 				}
 
@@ -36,9 +37,11 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 
 				return nil, nil
 			} else {
+				log.Printf("Processing monitor job %v", job.ID)
 				_, err := processMonitorCheck(ctx, job, queries)
 
 				if err != nil {
+					log.Print(err)
 					return nil, err
 				}
 

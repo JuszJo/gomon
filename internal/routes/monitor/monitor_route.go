@@ -12,5 +12,9 @@ func RegisterRoutes(mux *http.ServeMux, r_ctx *routeContext) {
 		return requireAuth(fn)
 	}
 
+	mux.Handle("GET /monitors", withAuth(r_ctx.HandleGetMonitors))
+
 	mux.Handle("POST /monitors", withAuth(r_ctx.HandleCreateMonitor))
+
+	mux.Handle("PATCH /monitors/{monitorId}/status", withAuth(r_ctx.HandleSetMonitorActive))
 }
