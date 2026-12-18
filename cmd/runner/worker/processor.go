@@ -112,7 +112,7 @@ func processMonitorCheck(
 		MonitorID:      monitorId,
 		StatusCode:     pgtype.Int4{Int32: int32(response.StatusCode), Valid: true},
 		Success:        response.StatusCode >= 200 && response.StatusCode < 400,
-		CheckedAt:      pgtype.Timestamptz{Time: time.Now()},
+		CheckedAt:      pgtype.Timestamptz{Time: time.Now(), Valid: false},
 		ResponseTimeMs: pgtype.Int4{Int32: int32(time.Since(startTime).Milliseconds()), Valid: true},
 		ErrorMessage:   pgtype.Text{String: "", Valid: true},
 	}
