@@ -84,9 +84,20 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 							log.Printf("Failed to reschedule outbox job %v (enqueue err: %v): %v\n", claimed.ID, err, retryErr)
 						}
 						continue
-					}
+					} else {
+						log.Printf("Job added to queue, Id: %v", bullJob.ID)
 
-					log.Printf("Job added to queue, Id: %v", bullJob.ID)
+						doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+						_, err = queries.MarkOutboxJobCompleted(doneCtx, claimed.ID)
+						cancel()
+
+						if err != nil {
+							log.Printf("Error marking outbox %v as completed: %v\n", claimed.ID, err)
+							continue
+						}
+
+						log.Printf("Outbox job %v marked as completed\n", claimed.ID)
+					}
 				} else {
 					log.Println("Adding job(s) to bullmq...")
 
@@ -114,9 +125,18 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 							log.Printf("Failed to reschedule outbox job %v (enqueue err: %v): %v\n", claimed.ID, err, rErr)
 						}
 						continue
-					}
+					} else {
+						doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+						_, err = queries.MarkOutboxJobCompleted(doneCtx, claimed.ID)
+						cancel()
 
-					log.Printf("Job added to queue, Id: %v", bullJob.ID)
+						if err != nil {
+							log.Printf("Error marking outbox %v as completed: %v\n", claimed.ID, err)
+							continue
+						}
+
+						log.Printf("Job added to queue, Id: %v\n", bullJob.ID)
+					}
 				}
 			}
 

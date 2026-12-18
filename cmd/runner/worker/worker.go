@@ -3,7 +3,6 @@ package worker
 import (
 	"context"
 	"log"
-	"uuid"
 
 	"github.com/JuszJo/api-reliability/internal/database"
 	bullmq "github.com/taskforcesh/bullmq-go"
@@ -33,14 +32,6 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 					return nil, err
 				}
 
-				jobId, _ := uuid.Parse(job.ID)
-
-				_, err = queries.MarkOutboxJobCompleted(ctx, jobId)
-
-				if err != nil {
-					log.Printf("Error marking test outbox %v as completed", job.ID)
-				}
-
 				log.Printf("Test Outbox job %v completed", job.ID)
 
 				return nil, nil
@@ -49,14 +40,6 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 
 				if err != nil {
 					return nil, err
-				}
-
-				jobId, _ := uuid.Parse(job.ID)
-
-				_, err = queries.MarkOutboxJobCompleted(ctx, jobId)
-
-				if err != nil {
-					log.Printf("Error marking outbox %v as completed", job.ID)
 				}
 
 				log.Printf("Outbox job %v marked as completed", job.ID)
