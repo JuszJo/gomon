@@ -65,9 +65,7 @@ func Start(ctx context.Context, pool *pgxpool.Pool, queries *database.Queries, q
 						&bullmq.JobTemplate{
 							Name: claimed.JobName,
 							Data: claimed.Payload,
-							Opts: &bullmq.JobOptions{
-								JobID: job.ID.String(),
-							},
+							Opts: nil,
 						},
 					)
 
