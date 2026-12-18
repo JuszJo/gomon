@@ -45,7 +45,7 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 					return nil, err
 				}
 
-				log.Printf("Outbox job %v marked as completed", job.ID)
+				log.Printf("Outbox job %v completed", job.ID)
 
 				return nil, nil
 			}
