@@ -26,7 +26,6 @@ func NewRouteContext(queries *database.Queries, jwtSecret string, pool *pgxpool.
 }
 
 type createMonitorRequestBody struct {
-	ProjectID       string            `json:"project_id"`
 	Name            string            `json:"name"`
 	Url             string            `json:"url"`
 	Method          string            `json:"method"`
@@ -39,22 +38,13 @@ type createMonitorRequestBody struct {
 	BodyContentType string            `json:"body_content_type"`
 }
 
-type ListMonitorsByProjectBody struct {
-	ProjectID string `json:"project_id"`
-}
-
 type setMonitorStatusBody struct {
-	ProjectID string `json:"project_id"`
-	IsActive  *bool  `json:"is_active"`
+	IsActive *bool `json:"is_active"`
 }
 
 var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 
 func (b createMonitorRequestBody) validate() error {
-	if b.ProjectID == "" {
-		return &httpx.HTTPError{Status: 400, Message: "specify a project id"}
-	}
-
 	if b.Name == "" {
 		return &httpx.HTTPError{Status: 400, Message: "specify a monitor name"}
 	}
@@ -123,6 +113,16 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
 	var body createMonitorRequestBody
 
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -133,16 +133,6 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 
 	if err := body.validate(); err != nil {
 		httpx.HandleError(w, err)
-		return
-	}
-
-	userId, _ := uuid.Parse(claims.UserID)
-
-	projectId, err := uuid.Parse(body.ProjectID)
-
-	if err != nil {
-		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
-
 		return
 	}
 
@@ -220,21 +210,7 @@ func (r_ctx *routeContext) HandleGetMonitors(w http.ResponseWriter, r *http.Requ
 
 	userId, _ := uuid.Parse(claims.UserID)
 
-	var body ListMonitorsByProjectBody
-
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
-
-		return
-	}
-
-	if body.ProjectID == "" {
-		httpx.HandleError(w, &httpx.HTTPError{Status: 400, Message: "invalid project id"})
-
-		return
-	}
-
-	projectId, err := uuid.Parse(body.ProjectID)
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
 
 	if err != nil {
 		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
@@ -260,6 +236,61 @@ func (r_ctx *routeContext) HandleGetMonitors(w http.ResponseWriter, r *http.Requ
 	response.WriteJSONDataResponseSuccess(w, http.StatusOK, monitors)
 }
 
+func (r_ctx *routeContext) HandleGetSingleMonitor(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+
+		return
+	}
+
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid monitor id"})
+
+		return
+	}
+
+	_, err = r_ctx.queries.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId})
+
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+
+		return
+	}
+
+	monitor, err := r_ctx.queries.GetMonitor(r.Context(), database.GetMonitorParams{ID: monitorId, ProjectID: projectId})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	stats, err := r_ctx.queries.GetMonitorStats(r.Context(), database.GetMonitorStatsParams{MonitorID: monitorId, Secs: 86400})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]any{
+		"monitor": monitor,
+		"stats":   stats,
+	})
+}
+
 func (r_ctx *routeContext) HandleSetMonitorActive(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 
@@ -271,16 +302,18 @@ func (r_ctx *routeContext) HandleSetMonitorActive(w http.ResponseWriter, r *http
 
 	userId, _ := uuid.Parse(claims.UserID)
 
-	var body setMonitorStatusBody
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
 
 		return
 	}
 
-	if body.ProjectID == "" {
-		httpx.HandleError(w, &httpx.HTTPError{Status: 400, Message: "invalid project id"})
+	var body setMonitorStatusBody
+
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
 
 		return
 	}
@@ -292,13 +325,6 @@ func (r_ctx *routeContext) HandleSetMonitorActive(w http.ResponseWriter, r *http
 	}
 
 	active := *body.IsActive
-	projectId, err := uuid.Parse(body.ProjectID)
-
-	if err != nil {
-		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
-
-		return
-	}
 
 	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
 

@@ -16,7 +16,7 @@ import (
 func RegisterRoutes(mux *http.ServeMux, envConfig config.EnvConfig, queries *database.Queries, pool *pgxpool.Pool) {
 	jwtSecret := envConfig.JWTSecret
 
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ok"))
 	})
 

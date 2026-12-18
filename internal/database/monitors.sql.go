@@ -106,6 +106,127 @@ func (q *Queries) GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor
 	return i, err
 }
 
+const getMonitorStats = `-- name: GetMonitorStats :one
+WITH windowed AS (
+    SELECT
+        cr.status_code,
+        cr.success,
+        cr.checked_at,
+        cr.response_time_ms,
+        cr.error_message
+    FROM check_results AS cr
+    WHERE cr.monitor_id = $1
+      AND cr.checked_at >= now() - make_interval(secs => $2)
+),
+latest AS (
+    SELECT
+        cr.status_code AS last_status_code,
+        cr.success AS last_success,
+        cr.checked_at AS last_checked_at,
+        cr.response_time_ms AS last_response_time_ms,
+        cr.error_message AS last_error_message
+    FROM check_results AS cr
+    WHERE cr.monitor_id = $1
+    ORDER BY cr.checked_at DESC
+    LIMIT 1
+),
+summary AS (
+    SELECT
+        COUNT(*) AS total_checks,
+        COUNT(*) FILTER (WHERE success) AS passed_checks,
+        COUNT(*) FILTER (WHERE NOT success) AS failed_checks,
+
+        ROUND(
+            (
+                COUNT(*) FILTER (WHERE success)::numeric
+                / NULLIF(COUNT(*), 0)
+            ) * 100,
+            2
+        ) AS uptime_pct,
+
+        AVG(response_time_ms)::numeric(10, 2) AS avg_response_ms,
+        MIN(response_time_ms) AS min_response_ms,
+        MAX(response_time_ms) AS max_response_ms,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p50_ms,
+
+        PERCENTILE_CONT(0.95)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p95_ms,
+
+        PERCENTILE_CONT(0.99)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p99_ms
+
+    FROM windowed
+)
+SELECT
+    l.last_success,
+    l.last_status_code,
+    l.last_checked_at,
+    l.last_response_time_ms,
+    l.last_error_message,
+
+    s.total_checks,
+    s.passed_checks,
+    s.failed_checks,
+    s.uptime_pct,
+    s.avg_response_ms,
+    s.min_response_ms,
+    s.max_response_ms,
+    s.p50_ms,
+    s.p95_ms,
+    s.p99_ms
+
+FROM summary AS s
+LEFT JOIN latest AS l ON TRUE
+`
+
+type GetMonitorStatsParams struct {
+	MonitorID uuid.UUID `json:"monitor_id"`
+	Secs      float64   `json:"secs"`
+}
+
+type GetMonitorStatsRow struct {
+	LastSuccess        pgtype.Bool        `json:"last_success"`
+	LastStatusCode     pgtype.Int4        `json:"last_status_code"`
+	LastCheckedAt      pgtype.Timestamptz `json:"last_checked_at"`
+	LastResponseTimeMs pgtype.Int4        `json:"last_response_time_ms"`
+	LastErrorMessage   pgtype.Text        `json:"last_error_message"`
+	TotalChecks        int64              `json:"total_checks"`
+	PassedChecks       int64              `json:"passed_checks"`
+	FailedChecks       int64              `json:"failed_checks"`
+	UptimePct          pgtype.Numeric     `json:"uptime_pct"`
+	AvgResponseMs      pgtype.Numeric     `json:"avg_response_ms"`
+	MinResponseMs      interface{}        `json:"min_response_ms"`
+	MaxResponseMs      interface{}        `json:"max_response_ms"`
+	P50Ms              float64            `json:"p50_ms"`
+	P95Ms              float64            `json:"p95_ms"`
+	P99Ms              float64            `json:"p99_ms"`
+}
+
+func (q *Queries) GetMonitorStats(ctx context.Context, arg GetMonitorStatsParams) (GetMonitorStatsRow, error) {
+	row := q.db.QueryRow(ctx, getMonitorStats, arg.MonitorID, arg.Secs)
+	var i GetMonitorStatsRow
+	err := row.Scan(
+		&i.LastSuccess,
+		&i.LastStatusCode,
+		&i.LastCheckedAt,
+		&i.LastResponseTimeMs,
+		&i.LastErrorMessage,
+		&i.TotalChecks,
+		&i.PassedChecks,
+		&i.FailedChecks,
+		&i.UptimePct,
+		&i.AvgResponseMs,
+		&i.MinResponseMs,
+		&i.MaxResponseMs,
+		&i.P50Ms,
+		&i.P95Ms,
+		&i.P99Ms,
+	)
+	return i, err
+}
+
 const listDueMonitors = `-- name: ListDueMonitors :many
 SELECT m.id, m.project_id, m.name, m.url, m.method, m.interval_seconds, m.timeout_ms, m.expected_status, m.is_active, m.next_run_at, m.headers, m.query_params, m.body, m.body_content_type, m.deleted_at, m.created_at, m.updated_at, p.base_url, p.default_headers
 FROM monitors m

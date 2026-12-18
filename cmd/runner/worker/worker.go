@@ -33,7 +33,7 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 					return nil, err
 				}
 
-				log.Printf("Test Outbox job %v completed", job.ID)
+				log.Printf("%v %v completed", job.Name, job.ID)
 
 				return nil, nil
 			} else {
@@ -45,7 +45,7 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 					return nil, err
 				}
 
-				log.Printf("Outbox job %v completed", job.ID)
+				log.Printf("Monitor job %v completed", job.ID)
 
 				return nil, nil
 			}

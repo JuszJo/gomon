@@ -53,3 +53,77 @@ LIMIT $1;
 UPDATE monitors
 SET next_run_at = now() + (interval_seconds * interval '1 second')
 WHERE id = $1;
+
+-- name: GetMonitorStats :one
+WITH windowed AS (
+    SELECT
+        cr.status_code,
+        cr.success,
+        cr.checked_at,
+        cr.response_time_ms,
+        cr.error_message
+    FROM check_results AS cr
+    WHERE cr.monitor_id = $1
+      AND cr.checked_at >= now() - make_interval(secs => $2)
+),
+latest AS (
+    SELECT
+        cr.status_code AS last_status_code,
+        cr.success AS last_success,
+        cr.checked_at AS last_checked_at,
+        cr.response_time_ms AS last_response_time_ms,
+        cr.error_message AS last_error_message
+    FROM check_results AS cr
+    WHERE cr.monitor_id = $1
+    ORDER BY cr.checked_at DESC
+    LIMIT 1
+),
+summary AS (
+    SELECT
+        COUNT(*) AS total_checks,
+        COUNT(*) FILTER (WHERE success) AS passed_checks,
+        COUNT(*) FILTER (WHERE NOT success) AS failed_checks,
+
+        ROUND(
+            (
+                COUNT(*) FILTER (WHERE success)::numeric
+                / NULLIF(COUNT(*), 0)
+            ) * 100,
+            2
+        ) AS uptime_pct,
+
+        AVG(response_time_ms)::numeric(10, 2) AS avg_response_ms,
+        MIN(response_time_ms) AS min_response_ms,
+        MAX(response_time_ms) AS max_response_ms,
+
+        PERCENTILE_CONT(0.50)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p50_ms,
+
+        PERCENTILE_CONT(0.95)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p95_ms,
+
+        PERCENTILE_CONT(0.99)
+            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p99_ms
+
+    FROM windowed
+)
+SELECT
+    l.last_success,
+    l.last_status_code,
+    l.last_checked_at,
+    l.last_response_time_ms,
+    l.last_error_message,
+
+    s.total_checks,
+    s.passed_checks,
+    s.failed_checks,
+    s.uptime_pct,
+    s.avg_response_ms,
+    s.min_response_ms,
+    s.max_response_ms,
+    s.p50_ms,
+    s.p95_ms,
+    s.p99_ms
+
+FROM summary AS s
+LEFT JOIN latest AS l ON TRUE;
