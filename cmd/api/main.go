@@ -66,7 +66,12 @@ func run() error {
 	requestLogger := middleware.RequestLogger(logger)
 	recovererMiddleware := middleware.Recoverer(logger)
 
-	handler := recovererMiddleware(requestLogger(mux))
+	cors := middleware.CORSMiddleware(middleware.CORSConfig{
+		AllowedOrigins: []string{"*"},
+		MaxAgeSeconds:  600,
+	})
+
+	handler := recovererMiddleware(requestLogger(cors(mux)))
 
 	srv := &http.Server{
 		Addr:    ":8080",
