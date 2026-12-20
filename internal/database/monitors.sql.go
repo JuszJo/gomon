@@ -106,6 +106,119 @@ func (q *Queries) GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor
 	return i, err
 }
 
+const getMonitorPreviousStats = `-- name: GetMonitorPreviousStats :one
+SELECT
+    COUNT(*) AS total_checks,
+    COUNT(*) FILTER (WHERE success) AS passed_checks,
+    COUNT(*) FILTER (WHERE NOT success) AS failed_checks,
+    ROUND(
+        (COUNT(*) FILTER (WHERE success)::numeric / NULLIF(COUNT(*), 0)) * 100,
+        2
+    ) AS uptime_pct,
+    AVG(response_time_ms)::numeric(10, 2) AS avg_response_ms,
+    MIN(response_time_ms) AS min_response_ms,
+    MAX(response_time_ms) AS max_response_ms,
+    COALESCE(PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p50_ms,
+    COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p95_ms,
+    COALESCE(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p99_ms
+FROM check_results
+WHERE monitor_id = $1
+  AND checked_at >= now() - make_interval(secs => $2::float8 * 2)
+  AND checked_at <  now() - make_interval(secs => $2::float8)
+`
+
+type GetMonitorPreviousStatsParams struct {
+	MonitorID uuid.UUID `json:"monitor_id"`
+	Secs      float64   `json:"secs"`
+}
+
+type GetMonitorPreviousStatsRow struct {
+	TotalChecks   int64          `json:"total_checks"`
+	PassedChecks  int64          `json:"passed_checks"`
+	FailedChecks  int64          `json:"failed_checks"`
+	UptimePct     pgtype.Numeric `json:"uptime_pct"`
+	AvgResponseMs pgtype.Numeric `json:"avg_response_ms"`
+	MinResponseMs interface{}    `json:"min_response_ms"`
+	MaxResponseMs interface{}    `json:"max_response_ms"`
+	P50Ms         float64        `json:"p50_ms"`
+	P95Ms         float64        `json:"p95_ms"`
+	P99Ms         float64        `json:"p99_ms"`
+}
+
+func (q *Queries) GetMonitorPreviousStats(ctx context.Context, arg GetMonitorPreviousStatsParams) (GetMonitorPreviousStatsRow, error) {
+	row := q.db.QueryRow(ctx, getMonitorPreviousStats, arg.MonitorID, arg.Secs)
+	var i GetMonitorPreviousStatsRow
+	err := row.Scan(
+		&i.TotalChecks,
+		&i.PassedChecks,
+		&i.FailedChecks,
+		&i.UptimePct,
+		&i.AvgResponseMs,
+		&i.MinResponseMs,
+		&i.MaxResponseMs,
+		&i.P50Ms,
+		&i.P95Ms,
+		&i.P99Ms,
+	)
+	return i, err
+}
+
+const getMonitorSeries = `-- name: GetMonitorSeries :many
+SELECT
+    to_timestamp(
+        floor(extract(epoch FROM checked_at) / $1::float8) * $1::float8
+    ) AS bucket,
+    COUNT(*) AS checks,
+    COUNT(*) FILTER (WHERE success) AS passed,
+    AVG(response_time_ms)::float8 AS avg_ms,
+    PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p95_ms
+FROM check_results
+WHERE monitor_id = $2
+  AND checked_at >= now() - make_interval(secs => $3::float8)
+GROUP BY 1
+ORDER BY 1
+`
+
+type GetMonitorSeriesParams struct {
+	BucketSecs float64   `json:"bucket_secs"`
+	MonitorID  uuid.UUID `json:"monitor_id"`
+	Secs       float64   `json:"secs"`
+}
+
+type GetMonitorSeriesRow struct {
+	Bucket interface{} `json:"bucket"`
+	Checks int64       `json:"checks"`
+	Passed int64       `json:"passed"`
+	AvgMs  float64     `json:"avg_ms"`
+	P95Ms  float64     `json:"p95_ms"`
+}
+
+func (q *Queries) GetMonitorSeries(ctx context.Context, arg GetMonitorSeriesParams) ([]GetMonitorSeriesRow, error) {
+	rows, err := q.db.Query(ctx, getMonitorSeries, arg.BucketSecs, arg.MonitorID, arg.Secs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetMonitorSeriesRow
+	for rows.Next() {
+		var i GetMonitorSeriesRow
+		if err := rows.Scan(
+			&i.Bucket,
+			&i.Checks,
+			&i.Passed,
+			&i.AvgMs,
+			&i.P95Ms,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getMonitorStats = `-- name: GetMonitorStats :one
 WITH windowed AS (
     SELECT
@@ -148,14 +261,11 @@ summary AS (
         MIN(response_time_ms) AS min_response_ms,
         MAX(response_time_ms) AS max_response_ms,
 
-        PERCENTILE_CONT(0.50)
-            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p50_ms,
+        COALESCE(PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p50_ms,
 
-        PERCENTILE_CONT(0.95)
-            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p95_ms,
+        COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p95_ms,
 
-        PERCENTILE_CONT(0.99)
-            WITHIN GROUP (ORDER BY response_time_ms)::float8 AS p99_ms
+        COALESCE(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY response_time_ms), 0)::float8 AS p99_ms
 
     FROM windowed
 )
@@ -225,6 +335,157 @@ func (q *Queries) GetMonitorStats(ctx context.Context, arg GetMonitorStatsParams
 		&i.P99Ms,
 	)
 	return i, err
+}
+
+const getMonitorUptimeTimeline = `-- name: GetMonitorUptimeTimeline :many
+
+WITH config AS (
+    SELECT
+        $2::double precision AS window_secs,
+        now() - make_interval(secs => $2::double precision) AS range_start,
+        CASE
+            WHEN $2::double precision <= 3600 THEN 60
+            WHEN $2::double precision <= 21600 THEN 120
+            WHEN $2::double precision <= 86400 THEN 144
+            WHEN $2::double precision <= 604800 THEN 168
+            ELSE 180
+        END AS desired_bucket_count
+),
+config_with_interval AS (
+    SELECT
+        range_start,
+        LEAST(
+            desired_bucket_count,
+            GREATEST(1, FLOOR(window_secs / 30)::integer)
+        ) AS bucket_count,
+        window_secs / LEAST(
+            desired_bucket_count,
+            GREATEST(1, FLOOR(window_secs / 30)::integer)
+        ) AS bucket_interval_seconds
+    FROM config
+),
+buckets AS (
+    SELECT
+        c.bucket_interval_seconds,
+        (
+            c.range_start
+            + make_interval(secs => c.bucket_interval_seconds * s.n)
+        )::timestamptz AS interval_start,
+        (
+            c.range_start
+            + make_interval(secs => c.bucket_interval_seconds * (s.n + 1))
+        )::timestamptz AS interval_end
+    FROM config_with_interval AS c
+    CROSS JOIN LATERAL generate_series(
+        0,
+        c.bucket_count - 1
+    ) AS s(n)
+),
+timeline AS (
+    SELECT
+        b.interval_start,
+        b.bucket_interval_seconds,
+        COUNT(cr.id) AS total_checks,
+        COUNT(cr.id) FILTER (
+            WHERE cr.success
+        ) AS successful_checks,
+        COUNT(cr.id) FILTER (
+            WHERE NOT cr.success
+        ) AS failed_checks
+    FROM buckets AS b
+    LEFT JOIN check_results AS cr
+        ON cr.monitor_id = $1
+        AND cr.checked_at >= b.interval_start
+        AND cr.checked_at < b.interval_end
+    GROUP BY b.interval_start, b.bucket_interval_seconds
+)
+SELECT
+    interval_start::timestamptz AS interval_start,
+    bucket_interval_seconds,
+    CASE
+        WHEN total_checks = 0 THEN 'no_data'
+        WHEN failed_checks = 0 THEN 'up'
+        WHEN successful_checks = 0 THEN 'down'
+        ELSE 'degraded'
+    END AS status
+FROM timeline
+ORDER BY interval_start
+`
+
+type GetMonitorUptimeTimelineParams struct {
+	MonitorID     uuid.UUID `json:"monitor_id"`
+	WindowSeconds float64   `json:"window_seconds"`
+}
+
+type GetMonitorUptimeTimelineRow struct {
+	IntervalStart         pgtype.Timestamptz `json:"interval_start"`
+	BucketIntervalSeconds int32              `json:"bucket_interval_seconds"`
+	Status                string             `json:"status"`
+}
+
+// -- name: GetMonitorUptimeTimeline :many
+// WITH monitor AS (
+//
+//	SELECT m.interval_seconds
+//	FROM monitors AS m
+//	WHERE m.id = $1
+//
+// ),
+// timeline AS (
+//
+//	SELECT
+//	    slots.interval_start,
+//	    cr.id IS NOT NULL AS has_data,
+//	    cr.success
+//	FROM monitor AS m
+//	CROSS JOIN LATERAL generate_series(
+//	    now() - make_interval(secs => $2),
+//	    now(),
+//	    make_interval(secs => m.interval_seconds)
+//	) AS slots(interval_start)
+//	LEFT JOIN LATERAL (
+//	    SELECT
+//	        cr.id,
+//	        cr.success
+//	    FROM check_results AS cr
+//	    WHERE cr.monitor_id = $1
+//	      AND cr.checked_at >= slots.interval_start
+//	      AND cr.checked_at < slots.interval_start
+//	          + make_interval(secs => m.interval_seconds)
+//	    ORDER BY cr.checked_at DESC
+//	    LIMIT 1
+//	) AS cr ON TRUE
+//
+// )
+// SELECT
+//
+//	interval_start,
+//	CASE
+//	    WHEN NOT has_data THEN 'no_data'
+//	    WHEN success THEN 'up'
+//	    ELSE 'down'
+//	END AS status
+//
+// FROM timeline
+// ORDER BY interval_start;
+func (q *Queries) GetMonitorUptimeTimeline(ctx context.Context, arg GetMonitorUptimeTimelineParams) ([]GetMonitorUptimeTimelineRow, error) {
+	rows, err := q.db.Query(ctx, getMonitorUptimeTimeline, arg.MonitorID, arg.WindowSeconds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetMonitorUptimeTimelineRow
+	for rows.Next() {
+		var i GetMonitorUptimeTimelineRow
+		if err := rows.Scan(&i.IntervalStart, &i.BucketIntervalSeconds, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDueMonitors = `-- name: ListDueMonitors :many

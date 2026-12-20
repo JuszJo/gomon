@@ -14,6 +14,9 @@ func RegisterRoutes(mux *http.ServeMux, r_ctx *routeContext) {
 
 	mux.Handle("GET /projects/{projectId}/monitors", withAuth(r_ctx.HandleGetMonitors))
 	mux.Handle("GET /projects/{projectId}/monitors/{monitorId}", withAuth(r_ctx.HandleGetSingleMonitor))
+	mux.Handle("GET /projects/{projectId}/monitors/{monitorId}/stats", withAuth(r_ctx.HandleGetMonitorStats))
+	mux.Handle("GET /projects/{projectId}/monitors/{monitorId}/series", withAuth(r_ctx.HandleGetMonitorSeries))
+	mux.Handle("GET /projects/{projectId}/monitors/{monitorId}/uptime", withAuth(r_ctx.HandleGetMonitorUptimeTimeline))
 
 	mux.Handle("POST /projects/{projectId}/monitors", withAuth(r_ctx.HandleCreateMonitor))
 

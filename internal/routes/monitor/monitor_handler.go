@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strconv"
 	"uuid"
 
 	"github.com/JuszJo/api-reliability/internal/database"
@@ -288,6 +289,206 @@ func (r_ctx *routeContext) HandleGetSingleMonitor(w http.ResponseWriter, r *http
 	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]any{
 		"monitor": monitor,
 		"stats":   stats,
+	})
+}
+
+func (r_ctx *routeContext) HandleGetMonitorStats(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid monitor id"})
+		return
+	}
+
+	// default 24h; clamp so the doubled window stays cheap (60s to 30 days)
+	secs := 86400
+	if v := r.URL.Query().Get("secs"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 60 || n > 30*24*3600 {
+			httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid secs"})
+			return
+		}
+		secs = n
+	}
+
+	if _, err = r_ctx.queries.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId}); err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+	// ownership check: the monitor must belong to this project
+	if _, err = r_ctx.queries.GetMonitor(r.Context(), database.GetMonitorParams{ID: monitorId, ProjectID: projectId}); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	current, err := r_ctx.queries.GetMonitorStats(r.Context(), database.GetMonitorStatsParams{MonitorID: monitorId, Secs: float64(secs)})
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	prev, err := r_ctx.queries.GetMonitorPreviousStats(r.Context(), database.GetMonitorPreviousStatsParams{MonitorID: monitorId, Secs: float64(secs)})
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	// no checks in the previous window means there is nothing to compare against
+	var previous any
+	if prev.TotalChecks > 0 {
+		previous = prev
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]any{
+		"window_secs": secs,
+		"stats":       current,
+		"previous":    previous,
+	})
+}
+
+// aim for roughly 96 points per chart, snapped to a tidy bucket size
+func bucketFor(secs int) int {
+	for _, b := range []int{60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800} {
+		if b*96 >= secs {
+			return b
+		}
+	}
+	return 28800
+}
+
+func (r_ctx *routeContext) HandleGetMonitorSeries(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid monitor id"})
+		return
+	}
+
+	// default 24h; clamp so the doubled window stays cheap (60s to 30 days)
+	secs := 86400
+	if v := r.URL.Query().Get("secs"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 60 || n > 30*24*3600 {
+			httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid secs"})
+			return
+		}
+		secs = n
+	}
+
+	if _, err = r_ctx.queries.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId}); err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+	// ownership check: the monitor must belong to this project
+	if _, err = r_ctx.queries.GetMonitor(r.Context(), database.GetMonitorParams{ID: monitorId, ProjectID: projectId}); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	bucket := bucketFor(secs)
+
+	rows, err := r_ctx.queries.GetMonitorSeries(r.Context(), database.GetMonitorSeriesParams{
+		MonitorID: monitorId, Secs: float64(secs), BucketSecs: float64(bucket),
+	})
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+	if rows == nil {
+		rows = []database.GetMonitorSeriesRow{} // so the JSON is [] and not null
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]any{
+		"window_secs": secs,
+		"bucket_secs": bucket,
+		"points":      rows,
+	})
+}
+
+func (r_ctx *routeContext) HandleGetMonitorUptimeTimeline(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok || claims == nil {
+		response.WriteJSONError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	userId, _ := uuid.Parse(claims.UserID)
+
+	projectId, err := uuid.Parse(r.PathValue("projectId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+	monitorId, err := uuid.Parse(r.PathValue("monitorId"))
+	if err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid monitor id"})
+		return
+	}
+
+	// default 24h; maximum 30 days
+	secs := 86400
+	if v := r.URL.Query().Get("secs"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 60 || n > 30*24*3600 {
+			httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid secs"})
+			return
+		}
+		secs = n
+	}
+
+	if _, err = r_ctx.queries.GetUserProjectByID(r.Context(), database.GetUserProjectByIDParams{ID: projectId, UserID: userId}); err != nil {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusBadRequest, Message: "invalid project id"})
+		return
+	}
+
+	// ownership check: the monitor must belong to this project
+	if _, err = r_ctx.queries.GetMonitor(r.Context(), database.GetMonitorParams{ID: monitorId, ProjectID: projectId}); err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	rows, err := r_ctx.queries.GetMonitorUptimeTimeline(r.Context(), database.GetMonitorUptimeTimelineParams{
+		MonitorID:     monitorId,
+		WindowSeconds: float64(secs),
+	})
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
+
+	bis := 0
+
+	if rows == nil {
+		rows = []database.GetMonitorUptimeTimelineRow{}
+	} else {
+		bis = int(rows[0].BucketIntervalSeconds)
+	}
+
+	response.WriteJSONDataResponseSuccess(w, http.StatusOK, map[string]any{
+		"window_secs":             secs,
+		"timeline":                rows,
+		"bucket_interval_seconds": bis,
 	})
 }
 
