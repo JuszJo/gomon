@@ -3,7 +3,6 @@ package worker
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -98,28 +97,32 @@ func processMonitorCheck(
 
 	startTime := time.Now()
 
-	response, err := httpClient.Do(request)
-	if err != nil {
-		return nil, fmt.Errorf("monitor %s request failed: %w", payload.ID, err)
-	}
-	defer response.Body.Close()
-
-	_, _ = io.Copy(io.Discard, response.Body)
-
-	monitorId := payload.ID
+	response, requestErr := httpClient.Do(request)
 
 	result := database.InsertCheckResultParams{
-		MonitorID:      monitorId,
-		StatusCode:     pgtype.Int4{Int32: int32(response.StatusCode), Valid: true},
-		Success:        response.StatusCode >= 200 && response.StatusCode < 400,
+		MonitorID:      payload.ID,
+		Success:        false,
 		CheckedAt:      pgtype.Timestamptz{Time: time.Now(), Valid: true},
 		ResponseTimeMs: pgtype.Int4{Int32: int32(time.Since(startTime).Milliseconds()), Valid: true},
 		ErrorMessage:   pgtype.Text{String: "", Valid: true},
 	}
 
-	err = queries.InsertCheckResult(ctx, result)
+	if requestErr != nil {
+		result.ErrorMessage = pgtype.Text{String: requestErr.Error(), Valid: true}
+	} else {
+		defer response.Body.Close()
 
-	if err != nil {
+		_, _ = io.Copy(io.Discard, response.Body)
+
+		result.StatusCode = pgtype.Int4{
+			Int32: int32(response.StatusCode),
+			Valid: true,
+		}
+
+		result.Success = response.StatusCode >= 200 && response.StatusCode < 400
+	}
+
+	if err := queries.InsertCheckResult(ctx, result); err != nil {
 		return nil, err
 	}
 
