@@ -1,10 +1,15 @@
 package monitor
 
 import (
+	"bytes"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 	"uuid"
 
 	"github.com/JuszJo/api-reliability/internal/database"
@@ -39,68 +44,164 @@ type createMonitorRequestBody struct {
 	BodyContentType string            `json:"body_content_type"`
 }
 
+type MonitorSync struct {
+	ID              uuid.UUID          `json:"id"`
+	IsActive        bool               `json:"is_active"`
+	IntervalSeconds int32              `json:"interval_seconds"`
+	SuspendedAt     pgtype.Timestamptz `json:"suspended_at"`
+}
+
 type setMonitorStatusBody struct {
 	IsActive *bool `json:"is_active"`
 }
 
-var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
+// var methods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 
-func (b createMonitorRequestBody) validate() error {
-	if b.Name == "" {
-		return &httpx.HTTPError{Status: 400, Message: "specify a monitor name"}
+const (
+	maxNameLen            = 100
+	maxURLLen             = 2048
+	maxIntervalSeconds    = 86400
+	maxTimeoutMs          = 30000
+	maxBodyBytes          = 64 << 10
+	maxHeaderCount        = 20
+	maxHeaderBytes        = 8 << 10
+	maxQueryParamsBytes   = 4 << 10
+	maxMonitorsPerProject = 10
+)
+
+// target verification for other methods.
+var allowedMethods = map[string]bool{"GET": true, "HEAD": true}
+
+var allowedContentTypes = map[string]bool{
+	"application/json":                  true,
+	"application/x-www-form-urlencoded": true,
+	"text/plain":                        true,
+}
+
+var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+
+var blockedHeaders = map[string]bool{
+	"Host": true, "Content-Length": true, "Content-Type": true,
+	"Transfer-Encoding": true, "Connection": true, "Upgrade": true,
+	"Te": true, "Trailer": true, "Expect": true, "Proxy-Authorization": true,
+	"X-Forwarded-For": true, "X-Forwarded-Host": true, "X-Forwarded-Proto": true,
+	"X-Real-Ip": true, "Forwarded": true, "Via": true,
+}
+
+func badRequest(msg string) error {
+	return &httpx.HTTPError{Status: http.StatusBadRequest, Message: msg}
+}
+
+func validateTargetURL(raw string) error {
+	if len(raw) > maxURLLen {
+		return badRequest("url is too long")
 	}
 
-	if b.Url == "" {
-		return &httpx.HTTPError{Status: 400, Message: "specify a url"}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return badRequest("invalid url")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return badRequest("url must start with http:// or https://")
+	}
+	if u.User != nil {
+		return badRequest("credentials in the url are not allowed")
+	}
+	if p := u.Port(); p != "" && p != "80" && p != "443" {
+		return badRequest("only ports 80 and 443 are allowed")
+	}
+	if net.ParseIP(u.Hostname()) != nil {
+		return badRequest("ip addresses are not allowed, use a hostname")
 	}
 
-	if _, err := url.Parse(b.Url); err != nil {
-		return &httpx.HTTPError{Status: 400, Message: "invalid url"}
+	return nil
+}
+
+func (b *createMonitorRequestBody) validate() error {
+	b.Name = strings.TrimSpace(b.Name)
+	if n := utf8.RuneCountInString(b.Name); n < 1 || n > maxNameLen {
+		return badRequest("name must be 1 to 100 characters")
 	}
 
-	if b.Method == "" {
-		return &httpx.HTTPError{Status: 400, Message: "specify a request method"}
+	b.Url = strings.TrimSpace(b.Url)
+	if err := validateTargetURL(b.Url); err != nil {
+		return err
 	}
 
-	validMethod := false
+	b.Method = strings.ToUpper(strings.TrimSpace(b.Method))
+	if !allowedMethods[b.Method] {
+		return badRequest("method must be GET or HEAD")
+	}
 
-	for _, v := range methods {
-		if b.Method == v {
-			validMethod = true
+	if b.IntervalSeconds < 30 || b.IntervalSeconds > maxIntervalSeconds {
+		return badRequest("interval_seconds must be between 30 and 86400")
+	}
+
+	if b.TimeoutMs <= 0 || b.TimeoutMs > maxTimeoutMs {
+		return badRequest("timeout_ms must be between 1 and 30000")
+	}
+	if int64(b.TimeoutMs) >= int64(b.IntervalSeconds)*1000 {
+		return badRequest("timeout must be shorter than the interval")
+	}
+
+	if b.ExpectedStatus < 100 || b.ExpectedStatus > 599 {
+		return badRequest("expected_status must be between 100 and 599")
+	}
+
+	// headers
+	if len(b.Headers) > maxHeaderCount {
+		return badRequest("too many headers")
+	}
+	total := 0
+	for k, v := range b.Headers {
+		if !headerNameRe.MatchString(k) {
+			return badRequest("invalid header name: " + k)
 		}
+		if blockedHeaders[http.CanonicalHeaderKey(k)] {
+			return badRequest("header not allowed: " + k)
+		}
+		if strings.ContainsAny(v, "\r\n\x00") {
+			return badRequest("invalid header value for " + k)
+		}
+		total += len(k) + len(v)
+	}
+	if total > maxHeaderBytes {
+		return badRequest("headers are too large")
 	}
 
-	if !validMethod {
-		return &httpx.HTTPError{Status: 400, Message: "invalid method"}
+	// query params (size only, they get URL-encoded when the request is built)
+	qp := 0
+	for k, v := range b.QueryParams {
+		qp += len(k) + len(v)
+	}
+	if qp > maxQueryParamsBytes {
+		return badRequest("query_params are too large")
 	}
 
-	if b.IntervalSeconds == 0 {
-		return &httpx.HTTPError{Status: 400, Message: "interval seconds must be more than 0"}
+	// body: treat JSON null and empty as "no body"
+	if len(bytes.TrimSpace(b.Body)) == 0 || bytes.Equal(bytes.TrimSpace(b.Body), []byte("null")) {
+		b.Body = nil
 	}
 
-	if b.IntervalSeconds < 30 {
-		return &httpx.HTTPError{Status: 400, Message: "interval seconds must be at least 30 seconds"}
+	if b.Body == nil {
+		if b.BodyContentType != "" {
+			return badRequest("body_content_type requires a body")
+		}
+		return nil
 	}
 
-	if b.TimeoutMs == 0 {
-		return &httpx.HTTPError{Status: 400, Message: "timeout must be more than 0"}
+	if b.Method == "GET" || b.Method == "HEAD" {
+		return badRequest("GET and HEAD requests cannot have a body")
 	}
-
-	if http.StatusText(int(b.ExpectedStatus)) == "" {
-		return &httpx.HTTPError{Status: 400, Message: "invalid expected status"}
+	if len(b.Body) > maxBodyBytes {
+		return badRequest("body is too large")
 	}
-
-	// if b.Headers == nil {
-	// 	return &httpx.HTTPError{Status: 400, Message: "specify a header object"}
-	// }
-
-	// if b.QueryParams == nil {
-	// 	return &httpx.HTTPError{Status: 400, Message: "specify a query params object"}
-	// }
-
-	// if b.Method == "" {
-	// 	return &httpx.HTTPError{Status: 400, Message: "specify a request method"}
-	// }
+	if !json.Valid(b.Body) {
+		return badRequest("body must be valid json")
+	}
+	if !allowedContentTypes[b.BodyContentType] {
+		return badRequest("unsupported body_content_type")
+	}
 
 	return nil
 }
@@ -126,7 +227,11 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 
 	var body createMonitorRequestBody
 
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
 		response.WriteJSONError(w, http.StatusBadRequest, "invalid json")
 
 		return
@@ -135,6 +240,13 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 	if err := body.validate(); err != nil {
 		httpx.HandleError(w, err)
 		return
+	}
+
+	if body.Headers == nil {
+		body.Headers = map[string]string{}
+	}
+	if body.QueryParams == nil {
+		body.QueryParams = map[string]string{}
 	}
 
 	tx, err := r_ctx.pool.BeginTx(r.Context(), pgx.TxOptions{})
@@ -156,6 +268,23 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	if err := qtx.LockProject(r.Context(), project.ID); err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+
+	n, err := qtx.CountProjectMonitors(r.Context(), project.ID)
+	if err != nil {
+		httpx.HandleError(w, err)
+
+		return
+	}
+	if n >= maxMonitorsPerProject {
+		httpx.HandleError(w, &httpx.HTTPError{Status: http.StatusForbidden, Message: "monitor limit reached"})
+		return
+	}
+
 	// pg
 
 	monitor, err := qtx.CreateMonitor(r.Context(), database.CreateMonitorParams{
@@ -169,7 +298,7 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 		Headers:         body.Headers,
 		QueryParams:     body.QueryParams,
 		Body:            body.Body,
-		BodyContentType: pgtype.Text{String: body.BodyContentType, Valid: true},
+		BodyContentType: pgtype.Text{String: body.BodyContentType, Valid: body.BodyContentType != ""},
 	})
 
 	if err != nil {
@@ -178,7 +307,17 @@ func (r_ctx *routeContext) HandleCreateMonitor(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	payload, _ := json.Marshal(monitor)
+	payload, err := json.Marshal(MonitorSync{
+		ID:              monitor.ID,
+		IsActive:        monitor.IsActive,
+		IntervalSeconds: monitor.IntervalSeconds,
+		SuspendedAt:     monitor.SuspendedAt,
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
 
 	_, err = qtx.EnqueueOutboxJob(r.Context(), database.EnqueueOutboxJobParams{
 		QueueName: "monitor",
@@ -561,7 +700,17 @@ func (r_ctx *routeContext) HandleSetMonitorActive(w http.ResponseWriter, r *http
 		return
 	}
 
-	payload, _ := json.Marshal(result)
+	payload, err := json.Marshal(MonitorSync{
+		ID:              result.ID,
+		IsActive:        result.IsActive,
+		IntervalSeconds: result.IntervalSeconds,
+		SuspendedAt:     result.SuspendedAt,
+	})
+
+	if err != nil {
+		httpx.HandleError(w, err)
+		return
+	}
 
 	_, err = qtx.EnqueueOutboxJob(r.Context(), database.EnqueueOutboxJobParams{
 		QueueName: "monitor",

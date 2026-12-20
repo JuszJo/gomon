@@ -9,6 +9,7 @@ import (
 
 	"github.com/JuszJo/api-reliability/cmd/outbox/queue"
 	"github.com/JuszJo/api-reliability/internal/database"
+	"github.com/JuszJo/api-reliability/internal/routes/monitor"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/taskforcesh/bullmq-go"
@@ -98,7 +99,7 @@ func handleJob(ctx context.Context, queries *database.Queries, queueManager *que
 }
 
 func monitorQueue(ctx context.Context, queries *database.Queries, bullQueue *bullmq.Queue, job database.OutboxJob) {
-	var m database.Monitor
+	var m monitor.MonitorSync
 
 	if err := json.Unmarshal(job.Payload, &m); err != nil {
 		log.Printf("Error decoding monitor job %v: %v\n", job.ID, err)
@@ -106,7 +107,7 @@ func monitorQueue(ctx context.Context, queries *database.Queries, bullQueue *bul
 		return
 	}
 
-	if !m.IsActive {
+	if !m.IsActive || m.SuspendedAt.Valid {
 		if _, err := bullQueue.RemoveJobScheduler(ctx, m.ID.String()); err != nil {
 			reschedule(ctx, queries, job, err)
 			return
@@ -114,6 +115,12 @@ func monitorQueue(ctx context.Context, queries *database.Queries, bullQueue *bul
 
 		log.Printf("Removed job scheduler %v", job.ID)
 		complete(ctx, queries, job)
+		return
+	}
+
+	// A zero interval would make BullMQ schedule in a tight loop.
+	if m.IntervalSeconds < 30 {
+		fail(ctx, queries, job, errors.New("invalid interval"))
 		return
 	}
 
@@ -127,7 +134,7 @@ func monitorQueue(ctx context.Context, queries *database.Queries, bullQueue *bul
 		},
 		&bullmq.JobTemplate{
 			Name: job.JobName,
-			Data: job.Payload,
+			Data: map[string]any{"id": m.ID},
 			Opts: nil,
 		},
 	)

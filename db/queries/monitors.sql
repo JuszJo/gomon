@@ -54,6 +54,20 @@ UPDATE monitors
 SET next_run_at = now() + (interval_seconds * interval '1 second')
 WHERE id = $1;
 
+-- name: LockProject :exec
+SELECT id FROM projects WHERE id = $1 FOR UPDATE;
+
+-- name: CountProjectMonitors :one
+SELECT count(*) FROM monitors
+WHERE project_id = $1 AND deleted_at IS NULL;
+
+-- name: GetMonitorForCheck :one
+SELECT * FROM monitors
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND is_active
+  AND suspended_at IS NULL;
+
 -- name: GetMonitorStats :one
 WITH windowed AS (
     SELECT

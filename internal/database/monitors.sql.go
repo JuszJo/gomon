@@ -13,11 +13,23 @@ import (
 	"uuid"
 )
 
+const countProjectMonitors = `-- name: CountProjectMonitors :one
+SELECT count(*) FROM monitors
+WHERE project_id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) CountProjectMonitors(ctx context.Context, projectID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countProjectMonitors, projectID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMonitor = `-- name: CreateMonitor :one
 INSERT INTO monitors (project_id, name, url, method, interval_seconds, timeout_ms, expected_status, headers, query_params, body, body_content_type) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
 )
-RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at
+RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason
 `
 
 type CreateMonitorParams struct {
@@ -67,12 +79,14 @@ func (q *Queries) CreateMonitor(ctx context.Context, arg CreateMonitorParams) (M
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
 
 const getMonitor = `-- name: GetMonitor :one
-SELECT id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at FROM monitors
+SELECT id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason FROM monitors
 WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
 `
 
@@ -102,6 +116,43 @@ func (q *Queries) GetMonitor(ctx context.Context, arg GetMonitorParams) (Monitor
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
+	)
+	return i, err
+}
+
+const getMonitorForCheck = `-- name: GetMonitorForCheck :one
+SELECT id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason FROM monitors
+WHERE id = $1
+  AND deleted_at IS NULL
+  AND is_active
+  AND suspended_at IS NULL
+`
+
+func (q *Queries) GetMonitorForCheck(ctx context.Context, id uuid.UUID) (Monitor, error) {
+	row := q.db.QueryRow(ctx, getMonitorForCheck, id)
+	var i Monitor
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Url,
+		&i.Method,
+		&i.IntervalSeconds,
+		&i.TimeoutMs,
+		&i.ExpectedStatus,
+		&i.IsActive,
+		&i.NextRunAt,
+		&i.Headers,
+		&i.QueryParams,
+		&i.Body,
+		&i.BodyContentType,
+		&i.DeletedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
@@ -489,7 +540,7 @@ func (q *Queries) GetMonitorUptimeTimeline(ctx context.Context, arg GetMonitorUp
 }
 
 const listDueMonitors = `-- name: ListDueMonitors :many
-SELECT m.id, m.project_id, m.name, m.url, m.method, m.interval_seconds, m.timeout_ms, m.expected_status, m.is_active, m.next_run_at, m.headers, m.query_params, m.body, m.body_content_type, m.deleted_at, m.created_at, m.updated_at, p.base_url, p.default_headers
+SELECT m.id, m.project_id, m.name, m.url, m.method, m.interval_seconds, m.timeout_ms, m.expected_status, m.is_active, m.next_run_at, m.headers, m.query_params, m.body, m.body_content_type, m.deleted_at, m.created_at, m.updated_at, m.suspended_at, m.suspended_reason, p.base_url, p.default_headers
 FROM monitors m
 JOIN projects p ON p.id = m.project_id
 WHERE m.is_active
@@ -517,6 +568,8 @@ type ListDueMonitorsRow struct {
 	DeletedAt       pgtype.Timestamptz `json:"deleted_at"`
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	SuspendedAt     pgtype.Timestamptz `json:"suspended_at"`
+	SuspendedReason pgtype.Text        `json:"suspended_reason"`
 	BaseUrl         pgtype.Text        `json:"base_url"`
 	DefaultHeaders  map[string]string  `json:"default_headers"`
 }
@@ -548,6 +601,8 @@ func (q *Queries) ListDueMonitors(ctx context.Context, limit int32) ([]ListDueMo
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SuspendedAt,
+			&i.SuspendedReason,
 			&i.BaseUrl,
 			&i.DefaultHeaders,
 		); err != nil {
@@ -562,7 +617,7 @@ func (q *Queries) ListDueMonitors(ctx context.Context, limit int32) ([]ListDueMo
 }
 
 const listMonitorsByProject = `-- name: ListMonitorsByProject :many
-SELECT id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at FROM monitors
+SELECT id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason FROM monitors
 WHERE project_id = $1 AND deleted_at IS NULL
 ORDER BY created_at DESC
 `
@@ -594,6 +649,8 @@ func (q *Queries) ListMonitorsByProject(ctx context.Context, projectID uuid.UUID
 			&i.DeletedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SuspendedAt,
+			&i.SuspendedReason,
 		); err != nil {
 			return nil, err
 		}
@@ -603,6 +660,15 @@ func (q *Queries) ListMonitorsByProject(ctx context.Context, projectID uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockProject = `-- name: LockProject :exec
+SELECT id FROM projects WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockProject, id)
+	return err
 }
 
 const scheduleNextRun = `-- name: ScheduleNextRun :exec
@@ -620,7 +686,7 @@ const setMonitorActive = `-- name: SetMonitorActive :one
 UPDATE monitors
 SET is_active = $3
 WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
-RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at
+RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason
 `
 
 type SetMonitorActiveParams struct {
@@ -650,6 +716,8 @@ func (q *Queries) SetMonitorActive(ctx context.Context, arg SetMonitorActivePara
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
@@ -686,7 +754,7 @@ SET name              = $3,
     body              = $11,
     body_content_type = $12
 WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
-RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at
+RETURNING id, project_id, name, url, method, interval_seconds, timeout_ms, expected_status, is_active, next_run_at, headers, query_params, body, body_content_type, deleted_at, created_at, updated_at, suspended_at, suspended_reason
 `
 
 type UpdateMonitorParams struct {
@@ -738,6 +806,8 @@ func (q *Queries) UpdateMonitor(ctx context.Context, arg UpdateMonitorParams) (M
 		&i.DeletedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SuspendedAt,
+		&i.SuspendedReason,
 	)
 	return i, err
 }
