@@ -76,8 +76,6 @@ func listen(ctx context.Context, dsn string, cb func(), wake chan<- struct{}) er
 	cb()
 	log.Printf("Listening on %s...\n", LISTENER_TABLE)
 
-	// TODO: run manually lookup for pending jobs here incase of connection drops
-
 	for {
 		notification, err := conn.WaitForNotification(ctx)
 
