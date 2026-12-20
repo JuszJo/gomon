@@ -13,6 +13,54 @@ import (
 	"uuid"
 )
 
+const claimPendingOutboxJobs = `-- name: ClaimPendingOutboxJobs :many
+UPDATE outbox_jobs
+SET status = 'processing',
+    locked_at = NOW()
+WHERE id IN (
+    SELECT id
+    FROM outbox_jobs
+    WHERE status = 'pending'
+      AND available_at <= NOW()
+    ORDER BY created_at ASC
+    LIMIT $1
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id, queue_name, job_name, payload, status, attempts, last_error, available_at, locked_at, completed_at, created_at
+`
+
+func (q *Queries) ClaimPendingOutboxJobs(ctx context.Context, limit int32) ([]OutboxJob, error) {
+	rows, err := q.db.Query(ctx, claimPendingOutboxJobs, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OutboxJob
+	for rows.Next() {
+		var i OutboxJob
+		if err := rows.Scan(
+			&i.ID,
+			&i.QueueName,
+			&i.JobName,
+			&i.Payload,
+			&i.Status,
+			&i.Attempts,
+			&i.LastError,
+			&i.AvailableAt,
+			&i.LockedAt,
+			&i.CompletedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enqueueOutboxJob = `-- name: EnqueueOutboxJob :one
 INSERT INTO outbox_jobs (
     queue_name,
@@ -217,6 +265,39 @@ func (q *Queries) MarkOutboxJobProcessing(ctx context.Context, id uuid.UUID) (Ou
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const reclaimStaleOutboxJobs = `-- name: ReclaimStaleOutboxJobs :many
+UPDATE outbox_jobs
+SET status = 'pending', locked_at = NULL, attempts = attempts + 1
+WHERE id IN (
+    SELECT id
+    FROM outbox_jobs
+    WHERE status = 'processing'
+      AND locked_at <= NOW() - INTERVAL '1 minute'
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id
+`
+
+func (q *Queries) ReclaimStaleOutboxJobs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, reclaimStaleOutboxJobs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const rescheduleOutboxJobRetry = `-- name: RescheduleOutboxJobRetry :one
