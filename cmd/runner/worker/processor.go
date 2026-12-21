@@ -186,7 +186,7 @@ func processMonitorCheck(ctx context.Context, job *bullmq.Job, queries *database
 	if m.BodyContentType.Valid {
 		req.Header.Set("Content-Type", m.BodyContentType.String)
 	}
-	req.Header.Set("User-Agent", "YourService-Monitor/1.0 (+https://yourdomain.com/abuse)")
+	req.Header.Set("User-Agent", "Gomon-Monitor/1.0 (+https://api-reliability-frontend.vercel.app/abuse)")
 
 	start := time.Now()
 	resp, reqErr := httpClient.Do(req)
