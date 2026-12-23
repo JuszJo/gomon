@@ -4,6 +4,8 @@ Gomon is a self-hostable API reliability and uptime monitoring backend written i
 
 <!-- TODO: Add a dashboard/UI screenshot here, e.g. ![Gomon Dashboard](docs/screenshot.png) -->
 
+![Monitor dashboard](https://api-reliability-frontend.vercel.app/hero.png)
+
 ### Features
 
 - **Project & Monitor Management** — Organize monitors under projects with custom headers, query parameters, expected status codes, timeouts, and per-project limits.
