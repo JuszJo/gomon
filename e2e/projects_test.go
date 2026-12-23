@@ -3,83 +3,10 @@
 package e2e
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
 )
-
-func signupAndLogin(t *testing.T, env *testEnv, prefix string) (userID string, token string) {
-	t.Helper()
-	email := uniqueEmail(prefix)
-	password := "StrongPass123!"
-
-	// Register user cleanup first so LIFO t.Cleanup deletes projects before users.
-	t.Cleanup(func() {
-		_, _ = env.pool.Exec(context.Background(), `DELETE FROM users WHERE LOWER(email) = LOWER($1)`, email)
-	})
-
-	resp, body := postJSON(t, env, "/signup", map[string]any{
-		"first_name": "Proj",
-		"last_name":  "Tester",
-		"email":      email,
-		"password":   password,
-	})
-	if resp.StatusCode != http.StatusCreated {
-		t.Fatalf("signup %s expected 201, got %d (body=%q)", prefix, resp.StatusCode, body)
-	}
-	signupData := decodeEnvelopeData(t, body)
-	userID, _ = signupData["id"].(string)
-
-	// Delete any projects belonging to this user before the user row is removed.
-	t.Cleanup(func() {
-		_, _ = env.pool.Exec(context.Background(), `DELETE FROM projects WHERE user_id = $1`, userID)
-	})
-
-	loginResp, loginBody := postJSON(t, env, "/login", map[string]any{
-		"email":    email,
-		"password": password,
-	})
-	if loginResp.StatusCode != http.StatusOK {
-		t.Fatalf("login %s expected 200, got %d (body=%q)", prefix, loginResp.StatusCode, loginBody)
-	}
-	loginData := decodeEnvelopeData(t, loginBody)
-	token, _ = loginData["token"].(string)
-	if token == "" {
-		t.Fatalf("expected non-empty token for %s", prefix)
-	}
-	return userID, token
-}
-
-func doAuthJSON(t *testing.T, env *testEnv, method, path, token string, payload any) (*http.Response, string) {
-	t.Helper()
-	var buf bytes.Buffer
-	if payload != nil {
-		if s, ok := payload.(string); ok {
-			buf.WriteString(s)
-		} else {
-			if err := json.NewEncoder(&buf).Encode(payload); err != nil {
-				t.Fatalf("encode json: %v", err)
-			}
-		}
-	}
-	req, err := http.NewRequest(method, env.server.URL+path, &buf)
-	if err != nil {
-		t.Fatalf("build request %s %s: %v", method, path, err)
-	}
-	if payload != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := env.client.Do(req)
-	if err != nil {
-		t.Fatalf("request %s %s failed: %v", method, path, err)
-	}
-	return resp, readBody(t, resp)
-}
 
 // TC-P1..TC-P7: Projects CRUD, slug generation, isolation, and base config
 func TestProjectsE2E(t *testing.T) {

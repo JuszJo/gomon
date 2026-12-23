@@ -3,10 +3,7 @@
 package e2e
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -14,65 +11,6 @@ import (
 
 	"github.com/JuszJo/api-reliability/internal/token"
 )
-
-func uniqueEmail(prefix string) string {
-	return fmt.Sprintf("%s-%d@example.com", prefix, time.Now().UnixNano())
-}
-
-func deleteUserByEmail(t *testing.T, env *testEnv, email string) {
-	t.Helper()
-	t.Cleanup(func() {
-		_, _ = env.pool.Exec(context.Background(), `DELETE FROM users WHERE LOWER(email) = LOWER($1)`, strings.TrimSpace(email))
-	})
-}
-
-func postJSON(t *testing.T, env *testEnv, path string, payload any) (*http.Response, string) {
-	t.Helper()
-	var buf bytes.Buffer
-	if s, ok := payload.(string); ok {
-		buf.WriteString(s)
-	} else {
-		if err := json.NewEncoder(&buf).Encode(payload); err != nil {
-			t.Fatalf("encode json: %v", err)
-		}
-	}
-	req, err := http.NewRequest(http.MethodPost, env.server.URL+path, &buf)
-	if err != nil {
-		t.Fatalf("build request: %v", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := env.client.Do(req)
-	if err != nil {
-		t.Fatalf("request %s failed: %v", path, err)
-	}
-	return resp, readBody(t, resp)
-}
-
-func decodeEnvelopeData(t *testing.T, body string) map[string]any {
-	t.Helper()
-	var env struct {
-		Message string         `json:"message"`
-		Data    map[string]any `json:"data"`
-	}
-	if err := json.Unmarshal([]byte(body), &env); err != nil {
-		t.Fatalf("decode response json %q: %v", body, err)
-	}
-	if env.Message != "success" {
-		t.Fatalf("expected message=success, got %q (body=%q)", env.Message, body)
-	}
-	return env.Data
-}
-
-func decodeErrorField(t *testing.T, body string) string {
-	t.Helper()
-	var env struct {
-		Error string `json:"error"`
-	}
-	if err := json.Unmarshal([]byte(body), &env); err != nil {
-		t.Fatalf("decode error json %q: %v", body, err)
-	}
-	return env.Error
-}
 
 // TC-A1: Successful signup (with whitespace/mixed-case normalization, no password_hash leaked)
 func TestAuthSignupSuccess(t *testing.T) {

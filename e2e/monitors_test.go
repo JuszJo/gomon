@@ -11,64 +11,6 @@ import (
 	"testing"
 )
 
-func createTestProject(t *testing.T, env *testEnv, token, name string) string {
-	t.Helper()
-	resp, body := doAuthJSON(t, env, http.MethodPost, "/projects", token, map[string]any{
-		"name": name,
-	})
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("create project %q expected 200, got %d (body=%q)", name, resp.StatusCode, body)
-	}
-	data := decodeEnvelopeData(t, body)
-	id, _ := data["id"].(string)
-	if id == "" {
-		t.Fatalf("expected non-empty project id, got %+v", data)
-	}
-	return id
-}
-
-func registerMonitorCleanup(t *testing.T, env *testEnv, userID string) {
-	t.Helper()
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = env.pool.Exec(ctx, `
-			DELETE FROM outbox_jobs
-			WHERE queue_name = 'monitor'
-			  AND payload->>'id' IN (
-				SELECT m.id::text
-				FROM monitors m
-				JOIN projects p ON p.id = m.project_id
-				WHERE p.user_id = $1
-			  )`, userID)
-		_, _ = env.pool.Exec(ctx, `
-			DELETE FROM check_results
-			WHERE monitor_id IN (
-				SELECT m.id
-				FROM monitors m
-				JOIN projects p ON p.id = m.project_id
-				WHERE p.user_id = $1
-			)`, userID)
-		_, _ = env.pool.Exec(ctx, `
-			DELETE FROM monitors
-			WHERE project_id IN (
-				SELECT id FROM projects WHERE user_id = $1
-			)`, userID)
-	})
-}
-
-func validMonitorPayload() map[string]any {
-	return map[string]any{
-		"name":             "API Health",
-		"url":              "https://example.com:443/health",
-		"method":           "GET",
-		"interval_seconds": 60,
-		"timeout_ms":       5000,
-		"expected_status":  200,
-		"headers":          map[string]string{"X-Custom": "value"},
-		"query_params":     map[string]string{"v": "1"},
-	}
-}
-
 // TC-M1..TC-M6, TC-M8, TC-M9: Monitor CRUD, validation, ownership, and status toggle
 func TestMonitorsCRUDE2E(t *testing.T) {
 	env := newTestEnv(t, "development")

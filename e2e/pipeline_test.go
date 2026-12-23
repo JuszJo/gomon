@@ -6,84 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
-
-func buildServiceBinary(t *testing.T, pkg, name string) string {
-	t.Helper()
-	repoRoot, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-	binPath := filepath.Join(t.TempDir(), name)
-	build := exec.Command("go", "build", "-buildvcs=false", "-o", binPath, pkg)
-	build.Dir = repoRoot
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build %s failed: %v\n%s", pkg, err, out)
-	}
-	return binPath
-}
-
-func startServiceProcess(t *testing.T, binPath string, extraEnv ...string) *strings.Builder {
-	t.Helper()
-	repoRoot, err := filepath.Abs("..")
-	if err != nil {
-		t.Fatalf("resolve repo root: %v", err)
-	}
-	cmd := exec.Command(binPath)
-	cmd.Dir = repoRoot
-	cmd.Env = append(os.Environ(), extraEnv...)
-	var logs strings.Builder
-	cmd.Stdout = &logs
-	cmd.Stderr = &logs
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start %s failed: %v", binPath, err)
-	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		done := make(chan error, 1)
-		go func() { done <- cmd.Wait() }()
-		select {
-		case <-done:
-		case <-time.After(10 * time.Second):
-			_ = cmd.Process.Kill()
-		}
-	})
-	return &logs
-}
-
-func waitUntil(t *testing.T, timeout time.Duration, desc string, fn func() (bool, error)) {
-	t.Helper()
-	deadline := time.Now().Add(timeout)
-	var lastErr error
-	for time.Now().Before(deadline) {
-		ok, err := fn()
-		if err != nil {
-			lastErr = err
-		} else if ok {
-			return
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if lastErr != nil {
-		t.Fatalf("timed out waiting for %s (lastErr=%v)", desc, lastErr)
-	}
-	t.Fatalf("timed out waiting for %s", desc)
-}
-
-func cleanupBullMQMonitor(t *testing.T, env *testEnv, monitorID string) {
-	t.Helper()
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_, _ = env.pool.Exec(ctx, `DELETE FROM bullmq."repeat" WHERE id = $1`, monitorID)
-	})
-}
 
 // TC-E1: Dev outbox pipeline smoke test (POST /test/outbox -> outbox -> bullmq -> runner)
 func TestPipelineDevOutboxSmokeE2E(t *testing.T) {

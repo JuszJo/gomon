@@ -5,7 +5,6 @@ package e2e
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,16 +14,6 @@ import (
 	"testing"
 	"time"
 )
-
-func readBody(t *testing.T, resp *http.Response) string {
-	t.Helper()
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatalf("read body: %v", err)
-	}
-	return string(b)
-}
 
 // TC-H1: API liveness (GET / and GET /healthz)
 func TestAPILiveness(t *testing.T) {
@@ -146,7 +135,7 @@ func TestMicroserviceHealth(t *testing.T) {
 	for _, svc := range services {
 		t.Run(svc.name, func(t *testing.T) {
 			binPath := filepath.Join(tmpDir, svc.name)
-			build := exec.Command("go", "build", "-o", binPath, svc.pkg)
+			build := exec.Command("go", "build", "-buildvcs=false", "-o", binPath, svc.pkg)
 			build.Dir = repoRoot
 			if out, err := build.CombinedOutput(); err != nil {
 				t.Fatalf("build %s failed: %v\n%s", svc.name, err, out)
