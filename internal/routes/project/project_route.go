@@ -17,5 +17,5 @@ func RegisterRoutes(mux *http.ServeMux, r_ctx *routeContext) {
 
 	mux.Handle("POST /projects", withAuth(r_ctx.HandleCreateProject))
 
-	mux.Handle("PATCH /projects", withAuth(r_ctx.HandleSetConfig))
+	// mux.Handle("PATCH /projects", withAuth(r_ctx.HandleSetConfig))
 }
