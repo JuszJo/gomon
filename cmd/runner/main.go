@@ -98,7 +98,7 @@ func main() {
 		Pool: bullPool,
 	})
 
-	queueWorker, err := worker.New(backend, envConfig.WorkerQueueName, queries)
+	queueWorker, err := worker.New(backend, envConfig.WorkerQueueName, queries, envConfig.UserAgent)
 	if err != nil {
 		log.Fatal(err)
 	}

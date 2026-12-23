@@ -19,7 +19,7 @@ type Worker struct {
 	worker *bullmq.Worker
 }
 
-func New(backend bullmq.BackendFactory, queueName string, queries *database.Queries) (*Worker, error) {
+func New(backend bullmq.BackendFactory, queueName string, queries *database.Queries, userAgent string) (*Worker, error) {
 	QueueName = queueName
 
 	monitorWorker, err := bullmq.NewWorker(
@@ -38,7 +38,7 @@ func New(backend bullmq.BackendFactory, queueName string, queries *database.Quer
 				return nil, nil
 			} else {
 				log.Printf("Processing monitor job %v", job.ID)
-				_, err := processMonitorCheck(ctx, job, queries)
+				_, err := processMonitorCheck(ctx, job, queries, userAgent)
 
 				if err != nil {
 					log.Print(err)

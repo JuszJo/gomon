@@ -140,7 +140,7 @@ func validateTargetURL(raw string) error {
 	return nil
 }
 
-func processMonitorCheck(ctx context.Context, job *bullmq.Job, queries *database.Queries) (any, error) {
+func processMonitorCheck(ctx context.Context, job *bullmq.Job, queries *database.Queries, userAgent string) (any, error) {
 	var data checkJobData
 	if err := job.DecodeData(&data); err != nil || data.ID == uuid.Nil() {
 		return nil, bullmq.NewUnrecoverableError("invalid monitor payload")
@@ -186,7 +186,7 @@ func processMonitorCheck(ctx context.Context, job *bullmq.Job, queries *database
 	if m.BodyContentType.Valid {
 		req.Header.Set("Content-Type", m.BodyContentType.String)
 	}
-	req.Header.Set("User-Agent", "Gomon-Monitor/1.0 (+https://api-reliability-frontend.vercel.app/abuse)")
+	req.Header.Set("User-Agent", userAgent)
 
 	start := time.Now()
 	resp, reqErr := httpClient.Do(req)

@@ -9,6 +9,7 @@ type EnvConfig struct {
 	ListenerTable       string
 	WorkerQueueName     string
 	ServerMode          string
+	UserAgent           string
 }
 
 func New() EnvConfig {
@@ -23,6 +24,7 @@ func New() EnvConfig {
 		{Name: "LISTENER_TABLE", Target: &cfg.ListenerTable},
 		{Name: "WORKER_QUEUE_NAME", Target: &cfg.WorkerQueueName},
 		{Name: "SERVER_MODE", Target: &cfg.ServerMode},
+		{Name: "USER_AGENT", Target: &cfg.UserAgent},
 	}}
 
 	loader.initEnvs()
