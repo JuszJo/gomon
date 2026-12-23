@@ -36,15 +36,15 @@ type testEnv struct {
 	cfg     config.EnvConfig
 }
 
-func newTestEnv(t *testing.T, nodeEnv string) *testEnv {
+func newTestEnv(t *testing.T, appEnv string) *testEnv {
 	t.Helper()
 
 	envPath := filepath.Join("..", ".env.test")
 	_ = godotenv.Load(envPath)
 
 	cfg := config.New()
-	if nodeEnv != "" {
-		cfg.NodeENV = nodeEnv
+	if appEnv != "" {
+		cfg.AppENV = appEnv
 	}
 
 	ctx := context.Background()
