@@ -57,4 +57,29 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 -- +goose Down
-SELECT 'irreversible migration, fix forward with a new migration';
+DROP TABLE IF EXISTS projects;
+DROP TYPE IF EXISTS project_type;
+
+DROP INDEX IF EXISTS users_country_created_at_idx;
+DROP INDEX IF EXISTS users_created_at_idx;
+DROP INDEX IF EXISTS users_email_lower_uidx;
+DROP TABLE IF EXISTS users;
+
+-- +goose StatementBegin
+DO $$
+DECLARE
+  fn_schema TEXT;
+BEGIN
+  SELECT n.nspname INTO fn_schema
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE p.proname = 'uuidv7'
+    AND p.pronargs = 0
+    AND n.nspname = current_schema();
+
+  IF fn_schema IS NOT NULL THEN
+    EXECUTE format('DROP FUNCTION %I.uuidv7()', fn_schema);
+  END IF;
+END
+$$;
+-- +goose StatementEnd

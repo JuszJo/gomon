@@ -12,6 +12,7 @@ DROP COLUMN IF EXISTS updated_at;
 -- +goose Down
 
 ALTER TABLE test_outbox_jobs
+ADD COLUMN updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 DROP COLUMN IF EXISTS attempts,
 DROP COLUMN IF EXISTS last_error,
 DROP COLUMN IF EXISTS available_at,

@@ -40,7 +40,7 @@ FOR EACH ROW
 EXECUTE FUNCTION notify_outbox_job();
 
 -- +goose Down
+DROP TRIGGER IF EXISTS outbox_jobs_notify_trigger ON outbox_jobs;
+DROP FUNCTION IF EXISTS notify_outbox_job();
 DROP INDEX IF EXISTS idx_outbox_jobs_pending_poll;
 DROP TABLE IF EXISTS outbox_jobs;
-DROP FUNCTION IF EXISTS notify_outbox_job;
-DROP TRIGGER IF EXISTS outbox_jobs_notify_trigger;

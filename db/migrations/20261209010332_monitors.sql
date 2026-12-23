@@ -76,4 +76,15 @@ WHEN (OLD.* IS DISTINCT FROM NEW.*)
 EXECUTE FUNCTION set_updated_at();
 
 -- +goose Down
-SELECT 'irreversible migration, fix forward with a new migration';
+DROP TRIGGER IF EXISTS trg_projects_updated_at ON projects;
+DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
+DROP TRIGGER IF EXISTS trg_monitors_updated_at ON monitors;
+
+DROP INDEX IF EXISTS idx_results_monitor_time;
+DROP TABLE IF EXISTS check_results;
+
+DROP INDEX IF EXISTS idx_monitors_project;
+DROP INDEX IF EXISTS idx_monitors_due;
+DROP TABLE IF EXISTS monitors;
+
+DROP FUNCTION IF EXISTS set_updated_at();

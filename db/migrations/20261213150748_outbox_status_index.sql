@@ -15,5 +15,9 @@ WHERE status = 'pending';
 
 -- +goose Down
 
-DROP INDEX IF EXISTS idx_test_outbox_jobs_pending;
 DROP INDEX IF EXISTS idx_outbox_jobs_pending;
+DROP INDEX IF EXISTS idx_test_outbox_jobs_pending;
+
+ALTER TABLE test_outbox_jobs
+DROP COLUMN IF EXISTS updated_at,
+DROP COLUMN IF EXISTS created_at;
