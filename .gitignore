@@ -1,8 +1,8 @@
 plan.md
 
 .env
-
 .env.*
+!.env.example
 
 scripts
 
