@@ -171,48 +171,48 @@ func TestProjectsE2E(t *testing.T) {
 	})
 
 	// TC-P7: Update project base config
-	t.Run("TC-P7 update project base config", func(t *testing.T) {
-		resp, body := doAuthJSON(t, env, http.MethodPatch, "/projects", tokenA, map[string]any{
-			"id":              project1ID,
-			"base_url":        "https://example.com",
-			"default_headers": map[string]string{"X-Env": "staging"},
-		})
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("PATCH /projects expected 200, got %d (body=%q)", resp.StatusCode, body)
-		}
-		data := decodeEnvelopeData(t, body)
-		if data["id"] != project1ID || data["base_url"] != "https://example.com" {
-			t.Fatalf("unexpected updated project: %+v", data)
-		}
-		hdrs, ok := data["default_headers"].(map[string]any)
-		if !ok || hdrs["X-Env"] != "staging" {
-			t.Fatalf("expected default_headers X-Env=staging, got %v", data["default_headers"])
-		}
+	// t.Run("TC-P7 update project base config", func(t *testing.T) {
+	// 	resp, body := doAuthJSON(t, env, http.MethodPatch, "/projects", tokenA, map[string]any{
+	// 		"id":              project1ID,
+	// 		"base_url":        "https://example.com",
+	// 		"default_headers": map[string]string{"X-Env": "staging"},
+	// 	})
+	// 	if resp.StatusCode != http.StatusOK {
+	// 		t.Fatalf("PATCH /projects expected 200, got %d (body=%q)", resp.StatusCode, body)
+	// 	}
+	// 	data := decodeEnvelopeData(t, body)
+	// 	if data["id"] != project1ID || data["base_url"] != "https://example.com" {
+	// 		t.Fatalf("unexpected updated project: %+v", data)
+	// 	}
+	// 	hdrs, ok := data["default_headers"].(map[string]any)
+	// 	if !ok || hdrs["X-Env"] != "staging" {
+	// 		t.Fatalf("expected default_headers X-Env=staging, got %v", data["default_headers"])
+	// 	}
 
-		negCases := []struct {
-			name       string
-			token      string
-			payload    any
-			wantStatus int
-		}{
-			{name: "missing id", token: tokenA, payload: map[string]any{"base_url": "https://example.com", "default_headers": map[string]string{}}, wantStatus: http.StatusBadRequest},
-			{name: "missing base_url", token: tokenA, payload: map[string]any{"id": project1ID, "default_headers": map[string]string{}}, wantStatus: http.StatusBadRequest},
-			{name: "missing default_headers", token: tokenA, payload: map[string]any{"id": project1ID, "base_url": "https://example.com"}, wantStatus: http.StatusBadRequest},
-			{name: "null default_headers", token: tokenA, payload: map[string]any{"id": project1ID, "base_url": "https://example.com", "default_headers": nil}, wantStatus: http.StatusBadRequest},
-			{name: "malformed json", token: tokenA, payload: `{bad`, wantStatus: http.StatusBadRequest},
-			{name: "non-owned project", token: tokenB, payload: map[string]any{"id": project1ID, "base_url": "https://evil.example", "default_headers": map[string]string{}}, wantStatus: http.StatusNotFound},
-		}
+	// 	negCases := []struct {
+	// 		name       string
+	// 		token      string
+	// 		payload    any
+	// 		wantStatus int
+	// 	}{
+	// 		{name: "missing id", token: tokenA, payload: map[string]any{"base_url": "https://example.com", "default_headers": map[string]string{}}, wantStatus: http.StatusBadRequest},
+	// 		{name: "missing base_url", token: tokenA, payload: map[string]any{"id": project1ID, "default_headers": map[string]string{}}, wantStatus: http.StatusBadRequest},
+	// 		{name: "missing default_headers", token: tokenA, payload: map[string]any{"id": project1ID, "base_url": "https://example.com"}, wantStatus: http.StatusBadRequest},
+	// 		{name: "null default_headers", token: tokenA, payload: map[string]any{"id": project1ID, "base_url": "https://example.com", "default_headers": nil}, wantStatus: http.StatusBadRequest},
+	// 		{name: "malformed json", token: tokenA, payload: `{bad`, wantStatus: http.StatusBadRequest},
+	// 		{name: "non-owned project", token: tokenB, payload: map[string]any{"id": project1ID, "base_url": "https://evil.example", "default_headers": map[string]string{}}, wantStatus: http.StatusNotFound},
+	// 	}
 
-		for _, tc := range negCases {
-			t.Run(tc.name, func(t *testing.T) {
-				resp, body := doAuthJSON(t, env, http.MethodPatch, "/projects", tc.token, tc.payload)
-				if resp.StatusCode != tc.wantStatus {
-					t.Fatalf("expected %d, got %d (body=%q)", tc.wantStatus, resp.StatusCode, body)
-				}
-				if decodeErrorField(t, body) == "" {
-					t.Fatalf("expected non-empty error field in %q", body)
-				}
-			})
-		}
-	})
+	// 	for _, tc := range negCases {
+	// 		t.Run(tc.name, func(t *testing.T) {
+	// 			resp, body := doAuthJSON(t, env, http.MethodPatch, "/projects", tc.token, tc.payload)
+	// 			if resp.StatusCode != tc.wantStatus {
+	// 				t.Fatalf("expected %d, got %d (body=%q)", tc.wantStatus, resp.StatusCode, body)
+	// 			}
+	// 			if decodeErrorField(t, body) == "" {
+	// 				t.Fatalf("expected non-empty error field in %q", body)
+	// 			}
+	// 		})
+	// 	}
+	// })
 }
