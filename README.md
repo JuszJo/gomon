@@ -2,8 +2,6 @@
 
 Gomon is a self-hostable API reliability and uptime monitoring backend written in Go. It schedules HTTP/HTTPS health checks on configurable intervals and collects uptime timelines, latency percentiles, and status history per project and monitor.
 
-<!-- TODO: Add a dashboard/UI screenshot here, e.g. ![Gomon Dashboard](docs/screenshot.png) -->
-
 ![Monitor dashboard](https://api-reliability-frontend.vercel.app/hero.png)
 
 ### Features
